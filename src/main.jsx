@@ -6,7 +6,6 @@ import { Toaster } from 'react-hot-toast'
 import App from './App'
 import { AuthProvider } from './context/AuthContext'
 import { AppProvider } from './context/AppContext'
-import { AuthProvider } from './context/AuthContext';
 import { PlatformSettingsProvider } from './context/PlatformSettingsContext';
 import { MaintenanceGate } from './components/MaintenanceGate';
 
