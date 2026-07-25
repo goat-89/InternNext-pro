@@ -565,7 +565,6 @@ page,
 pageSize,
 });
 
-```
 allLogs =
   allLogs.concat(
     result.logs
@@ -575,7 +574,6 @@ hasNextPage =
   result.hasNextPage;
 
 page += 1;
-```
 
 }
 

@@ -31,8 +31,6 @@ export default function ForgotPassword() {
         'Check your email for password reset instructions.'
       )
     } catch (error) {
-      requestPasswordReset(email)
-
       toast.error(getAuthErrorMessage(error))
     } finally {
       setSubmitting(false)

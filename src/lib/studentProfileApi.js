@@ -129,6 +129,13 @@ export async function getStudentProfileSettings() {
       github_url,
       linkedin_url,
       primary_resume_path,
+      projects,
+      experience,
+      certifications,
+      achievements,
+      languages,
+      career_interests,
+      profile_visibility,
       created_at,
       updated_at
     `)
@@ -227,6 +234,46 @@ export async function getStudentProfileSettings() {
       studentProfile
         .primary_resume_path ||
       null,
+
+    projects: Array.isArray(
+      studentProfile.projects
+    )
+      ? studentProfile.projects
+      : [],
+
+    experience: Array.isArray(
+      studentProfile.experience
+    )
+      ? studentProfile.experience
+      : [],
+
+    certifications: Array.isArray(
+      studentProfile.certifications
+    )
+      ? studentProfile.certifications
+      : [],
+
+    achievements: Array.isArray(
+      studentProfile.achievements
+    )
+      ? studentProfile.achievements
+      : [],
+
+    languages: Array.isArray(
+      studentProfile.languages
+    )
+      ? studentProfile.languages
+      : [],
+
+    careerInterests: Array.isArray(
+      studentProfile.career_interests
+    )
+      ? studentProfile.career_interests
+      : [],
+
+    profileVisibility:
+      studentProfile.profile_visibility ||
+      'employers',
   }
 }
 
@@ -343,6 +390,114 @@ export async function updateStudentProfileSettings(
     error,
   } = await supabase.rpc(
     'update_student_profile',
+    {
+      profile_data: payload,
+    }
+  )
+
+  if (error) {
+    throw error
+  }
+
+  return getStudentProfileSettings()
+}
+
+const PROFILE_VISIBILITY_VALUES = [
+  'public',
+  'employers',
+  'private',
+]
+
+const CAREER_SECTION_LIMIT = 25
+
+// Keeps only the allowed fields (trimmed) from each career entry, drops
+// entries that are missing the required field, and caps the list length.
+function cleanCareerItems(
+  items,
+  fields,
+  requiredField,
+  { limit = CAREER_SECTION_LIMIT } = {}
+) {
+  if (!Array.isArray(items)) {
+    return []
+  }
+
+  return items
+    .map((item) => {
+      if (!item || typeof item !== 'object') {
+        return null
+      }
+
+      const cleaned = {}
+
+      for (const field of fields) {
+        cleaned[field] = cleanText(item[field])
+      }
+
+      return cleaned
+    })
+    .filter(
+      (item) =>
+        item && cleanText(item[requiredField])
+    )
+    .slice(0, limit)
+}
+
+// Persists the student's extended career profile and visibility preference.
+export async function updateStudentCareerProfile(
+  values
+) {
+  await requireStudent()
+
+  const visibility =
+    PROFILE_VISIBILITY_VALUES.includes(
+      values?.profileVisibility
+    )
+      ? values.profileVisibility
+      : 'employers'
+
+  const payload = {
+    profile_visibility: visibility,
+
+    projects: cleanCareerItems(
+      values?.projects,
+      ['title', 'description', 'url'],
+      'title'
+    ),
+
+    experience: cleanCareerItems(
+      values?.experience,
+      ['title', 'organization', 'description'],
+      'title'
+    ),
+
+    certifications: cleanCareerItems(
+      values?.certifications,
+      ['title', 'issuer', 'year'],
+      'title'
+    ),
+
+    achievements: cleanCareerItems(
+      values?.achievements,
+      ['title', 'description'],
+      'title'
+    ),
+
+    languages: cleanCareerItems(
+      values?.languages,
+      ['name', 'proficiency'],
+      'name'
+    ),
+
+    career_interests: cleanArray(
+      values?.careerInterests
+    ),
+  }
+
+  const {
+    error,
+  } = await supabase.rpc(
+    'update_student_career_profile',
     {
       profile_data: payload,
     }

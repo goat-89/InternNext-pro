@@ -23,6 +23,20 @@ async function getCurrentStudentId() {
   return user.id
 }
 
+async function getPrimaryResumePath(studentId) {
+  const { data, error } = await supabase
+    .from('student_profiles')
+    .select('primary_resume_path')
+    .eq('user_id', studentId)
+    .maybeSingle()
+
+  if (error) {
+    throw error
+  }
+
+  return data?.primary_resume_path || null
+}
+
 export async function applyToInternship({
   internshipId,
   resumePath = null,
@@ -38,12 +52,16 @@ export async function applyToInternship({
   const studentId =
     await getCurrentStudentId()
 
+  const applicationResumePath =
+    resumePath ||
+    (await getPrimaryResumePath(studentId))
+
   const { data, error } = await supabase
     .from('applications')
     .insert({
       internship_id: internshipId,
       student_id: studentId,
-      resume_path: resumePath,
+      resume_path: applicationResumePath,
       cover_letter:
         coverLetter.trim() || null,
       screening_answers:
@@ -96,7 +114,8 @@ export async function getMyApplications() {
       interview_location,
       meeting_link,
       interview_notes,
-      employer_notes,
+      interview_timezone,
+      interview_duration_minutes,
       rejection_reason,
       created_at,
       updated_at,

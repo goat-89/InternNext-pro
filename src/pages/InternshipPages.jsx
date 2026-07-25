@@ -6,17 +6,21 @@ import {
 
 import {
   Link,
-  useLocation,
   useNavigate,
   useParams,
+  useSearchParams,
 } from 'react-router-dom'
 
 import {
   Bookmark,
   CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
   Search,
   Share2,
+  ShieldCheck,
   SlidersHorizontal,
+  X,
 } from 'lucide-react'
 
 import toast from 'react-hot-toast'
@@ -37,12 +41,27 @@ import {
 } from '../lib/applicationsApi'
 
 import {
+  getInternshipFacets,
   getPublicInternshipById,
   getPublicInternships,
+  searchInternships,
 } from '../lib/internshipsApi'
 
-function getSearchParams(search) {
-  return new URLSearchParams(search)
+import { trackEvent } from '../lib/analytics'
+
+import {
+  DEFAULT_PAGE_SIZE,
+  WORK_MODES,
+  getPageCount,
+  hasActiveFilters,
+  parseFilters,
+  serializeFilters,
+} from '../lib/searchRules'
+
+const WORK_MODE_LABELS = {
+  remote: 'Remote',
+  hybrid: 'Hybrid',
+  onsite: 'On-site',
 }
 
 function normalizeRelation(value) {
@@ -141,228 +160,167 @@ function prepareInternship(record) {
 }
 
 export function Internships() {
-  const location = useLocation()
+  const [searchParams, setSearchParams] =
+    useSearchParams()
 
-  const searchParams = getSearchParams(
-    location.search
+  const filters = useMemo(
+    () => parseFilters(searchParams),
+    [searchParams]
   )
 
-  const initialQuery =
-    searchParams.get('q') || ''
+  const [result, setResult] = useState({
+    rows: [],
+    total: 0,
+    page: 1,
+    pageSize: DEFAULT_PAGE_SIZE,
+  })
 
-  const initialCategory =
-    searchParams.get('category') || ''
+  const [facets, setFacets] = useState({
+    categories: [],
+    industries: [],
+    workModes: [],
+    maxStipend: 0,
+  })
 
-  const [internships, setInternships] =
-    useState([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+  const [reloadNonce, setReloadNonce] =
+    useState(0)
+  const [keywordInput, setKeywordInput] =
+    useState(filters.q)
 
-  const [loading, setLoading] =
-    useState(true)
-
-  const [error, setError] =
-    useState('')
-
-  const [query, setQuery] =
-    useState(initialQuery)
-
-  const [category, setCategory] =
-    useState(initialCategory)
-
-  const [mode, setMode] =
-    useState('')
-
-  const [sort, setSort] =
-    useState('latest')
-
-  const [limit, setLimit] =
-    useState(9)
-
+  // Filter options load once.
   useEffect(() => {
     let active = true
 
-    async function loadInternships() {
-      try {
-        setLoading(true)
-        setError('')
-
-        const records =
-          await getPublicInternships()
-
-        if (!active) {
-          return
-        }
-
-        setInternships(
-          records.map(prepareInternship)
-        )
-      } catch (loadError) {
-        console.error(
-          'Unable to load internships:',
-          loadError
-        )
-
+    getInternshipFacets()
+      .then((data) => {
         if (active) {
-          setError(
-            loadError?.message ||
-              'Unable to load internships.'
-          )
+          setFacets(data)
         }
-      } finally {
-        if (active) {
-          setLoading(false)
-        }
-      }
-    }
-
-    void loadInternships()
+      })
+      .catch(() => {})
 
     return () => {
       active = false
     }
   }, [])
 
-  const categories = useMemo(() => {
-    return [
-      ...new Set(
-        internships
-          .map((item) => item.category)
-          .filter(Boolean)
-      ),
-    ].sort()
-  }, [internships])
+  // Results reload whenever the URL-driven filters change.
+  useEffect(() => {
+    let active = true
 
-  const filtered = useMemo(() => {
-    const normalizedQuery = query
-      .trim()
-      .toLowerCase()
+    setLoading(true)
+    setError('')
 
-    let rows = internships.filter(
-      (item) => {
-        const searchableText = [
-          item.title,
-          item.company,
-          item.category,
-          item.location,
-          item.mode,
-          ...(item.skills || []),
-        ]
-          .filter(Boolean)
-          .join(' ')
-          .toLowerCase()
-
-        const matchesQuery =
-          !normalizedQuery ||
-          searchableText.includes(
-            normalizedQuery
-          )
-
-        const matchesCategory =
-          !category ||
-          item.category === category
-
-        const matchesMode =
-          !mode ||
-          item.mode.toLowerCase() ===
-            mode.toLowerCase()
-
-        return (
-          matchesQuery &&
-          matchesCategory &&
-          matchesMode
+    searchInternships(filters)
+      .then((data) => {
+        if (active) {
+          setResult(data)
+          void trackEvent('internship_search', {
+            results: data?.total || 0,
+            page: filters.page || 1,
+          })
+        }
+      })
+      .catch((loadError) => {
+        console.error(
+          'Unable to load internships:',
+          loadError
         )
-      }
+        if (active) {
+          setError(
+            loadError?.message ||
+              'Unable to load internships.'
+          )
+        }
+      })
+      .finally(() => {
+        if (active) {
+          setLoading(false)
+        }
+      })
+
+    return () => {
+      active = false
+    }
+  }, [filters, reloadNonce])
+
+  // Keep the keyword box in sync when filters change externally.
+  useEffect(() => {
+    setKeywordInput(filters.q)
+  }, [filters.q])
+
+  function commitFilters(
+    patch,
+    { resetPage = true } = {}
+  ) {
+    const next = { ...filters, ...patch }
+
+    if (resetPage && !('page' in patch)) {
+      next.page = 1
+    }
+
+    setSearchParams(serializeFilters(next))
+  }
+
+  // Debounce the keyword input into the URL.
+  useEffect(() => {
+    if (keywordInput === filters.q) {
+      return undefined
+    }
+
+    const handle = setTimeout(() => {
+      commitFilters({ q: keywordInput })
+    }, 400)
+
+    return () => clearTimeout(handle)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [keywordInput])
+
+  function toggleWorkMode(modeValue) {
+    const set = new Set(filters.workModes)
+
+    if (set.has(modeValue)) {
+      set.delete(modeValue)
+    } else {
+      set.add(modeValue)
+    }
+
+    commitFilters({ workModes: [...set] })
+  }
+
+  function commitNumber(field, raw) {
+    const value = String(raw ?? '').trim()
+
+    if (value === '') {
+      commitFilters({ [field]: null })
+      return
+    }
+
+    const parsed = Math.max(
+      parseInt(value, 10) || 0,
+      0
     )
 
-    if (sort === 'stipend') {
-      rows = [...rows].sort(
-        (first, second) =>
-          Number(second.stipend || 0) -
-          Number(first.stipend || 0)
-      )
-    }
-
-    if (sort === 'featured') {
-      rows = [...rows].sort(
-        (first, second) =>
-          Number(second.featured) -
-          Number(first.featured)
-      )
-    }
-
-    if (sort === 'latest') {
-      rows = [...rows].sort(
-        (first, second) =>
-          new Date(
-            second.published_at || 0
-          ) -
-          new Date(
-            first.published_at || 0
-          )
-      )
-    }
-
-    return rows
-  }, [
-    internships,
-    query,
-    category,
-    mode,
-    sort,
-  ])
+    commitFilters({ [field]: parsed })
+  }
 
   function clearFilters() {
-    setQuery('')
-    setCategory('')
-    setMode('')
-    setSort('latest')
-    setLimit(9)
+    setKeywordInput('')
+    setSearchParams({})
   }
 
-  if (loading) {
-    return (
-      <Section
-        eyebrow="Opportunity marketplace"
-        title="Find your next internship"
-      >
-        <div className="grid gap-5 xl:grid-cols-2">
-          {Array.from({
-            length: 6,
-          }).map((_, index) => (
-            <div
-              key={index}
-              className="card h-72 animate-pulse bg-slate-100 dark:bg-slate-900"
-            />
-          ))}
-        </div>
-      </Section>
-    )
-  }
-
-  if (error) {
-    return (
-      <Section
-        eyebrow="Opportunity marketplace"
-        title="Find your next internship"
-      >
-        <EmptyState
-          title="Unable to load internships"
-          text={error}
-        />
-
-        <div className="mt-5 text-center">
-          <button
-            type="button"
-            className="btn-primary"
-            onClick={() =>
-              window.location.reload()
-            }
-          >
-            Try again
-          </button>
-        </div>
-      </Section>
-    )
-  }
+  const pageCount = getPageCount(
+    result.total,
+    result.pageSize
+  )
+  const currentPage = Math.min(
+    filters.page,
+    pageCount
+  )
+  const rows = result.rows.map(prepareInternship)
+  const filtersActive = hasActiveFilters(filters)
 
   return (
     <Section
@@ -377,26 +335,25 @@ export function Internships() {
           />
 
           <input
-            value={query}
-            onChange={(event) => {
-              setQuery(event.target.value)
-              setLimit(9)
-            }}
+            value={keywordInput}
+            onChange={(event) =>
+              setKeywordInput(event.target.value)
+            }
             className="input pl-12"
-            placeholder="Search role, skill, company, or location"
+            placeholder="Search role, category, or location"
           />
         </div>
 
         <select
           className="input"
-          value={sort}
+          value={filters.sort}
           onChange={(event) =>
-            setSort(event.target.value)
+            commitFilters({
+              sort: event.target.value,
+            })
           }
         >
-          <option value="latest">
-            Latest
-          </option>
+          <option value="latest">Latest</option>
           <option value="stipend">
             Highest stipend
           </option>
@@ -406,131 +363,343 @@ export function Internships() {
         </select>
       </div>
 
-      <div className="grid gap-8 lg:grid-cols-[260px_1fr]">
+      <div className="grid gap-8 lg:grid-cols-[280px_1fr]">
         <aside className="card h-fit space-y-5 lg:sticky lg:top-24">
-          <div className="flex items-center gap-2 font-black">
-            <SlidersHorizontal size={18} />
-            Filters
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2 font-black">
+              <SlidersHorizontal size={18} />
+              Filters
+            </div>
+
+            {filtersActive && (
+              <button
+                type="button"
+                className="flex items-center gap-1 text-xs font-semibold text-brand-600 hover:underline"
+                onClick={clearFilters}
+              >
+                <X className="h-3.5 w-3.5" />
+                Clear
+              </button>
+            )}
           </div>
 
-          <div>
-            <label className="mb-2 block text-sm font-bold">
-              Category
-            </label>
-
+          <FilterBlock label="Category">
             <select
               className="input"
-              value={category}
-              onChange={(event) => {
-                setCategory(
-                  event.target.value
-                )
-                setLimit(9)
-              }}
+              value={filters.category}
+              onChange={(event) =>
+                commitFilters({
+                  category: event.target.value,
+                })
+              }
             >
               <option value="">
                 All categories
               </option>
-
-              {categories.map(
-                (categoryName) => (
-                  <option
-                    key={categoryName}
-                    value={categoryName}
-                  >
-                    {categoryName}
-                  </option>
-                )
-              )}
+              {facets.categories.map((name) => (
+                <option key={name} value={name}>
+                  {name}
+                </option>
+              ))}
             </select>
-          </div>
+          </FilterBlock>
 
-          <div>
-            <label className="mb-2 block text-sm font-bold">
-              Work mode
-            </label>
+          <FilterBlock label="Work mode">
+            <div className="space-y-2">
+              {WORK_MODES.map((modeValue) => (
+                <label
+                  key={modeValue}
+                  className="flex items-center gap-2 text-sm"
+                >
+                  <input
+                    type="checkbox"
+                    className="h-4 w-4"
+                    checked={filters.workModes.includes(
+                      modeValue
+                    )}
+                    onChange={() =>
+                      toggleWorkMode(modeValue)
+                    }
+                  />
+                  {WORK_MODE_LABELS[modeValue]}
+                </label>
+              ))}
+            </div>
+          </FilterBlock>
 
-            <select
+          <FilterBlock label="Location">
+            <input
+              key={`loc-${filters.location}`}
               className="input"
-              value={mode}
-              onChange={(event) => {
-                setMode(event.target.value)
-                setLimit(9)
+              defaultValue={filters.location}
+              placeholder="City or Remote"
+              onBlur={(event) =>
+                commitFilters({
+                  location:
+                    event.target.value.trim(),
+                })
+              }
+              onKeyDown={(event) => {
+                if (event.key === 'Enter') {
+                  event.target.blur()
+                }
               }}
-            >
-              <option value="">
-                All modes
-              </option>
-              <option value="Remote">
-                Remote
-              </option>
-              <option value="Hybrid">
-                Hybrid
-              </option>
-              <option value="Onsite">
-                Onsite
-              </option>
-            </select>
+            />
+          </FilterBlock>
+
+          <FilterBlock label="Skills">
+            <input
+              key={`skills-${filters.skills.join(',')}`}
+              className="input"
+              defaultValue={filters.skills.join(
+                ', '
+              )}
+              placeholder="React, Figma"
+              onBlur={(event) =>
+                commitFilters({
+                  skills: event.target.value
+                    .split(',')
+                    .map((skill) => skill.trim())
+                    .filter(Boolean),
+                })
+              }
+              onKeyDown={(event) => {
+                if (event.key === 'Enter') {
+                  event.target.blur()
+                }
+              }}
+            />
+          </FilterBlock>
+
+          <div className="grid grid-cols-2 gap-3">
+            <FilterBlock label="Min stipend">
+              <input
+                key={`min-${filters.minStipend}`}
+                type="number"
+                min="0"
+                className="input"
+                defaultValue={
+                  filters.minStipend ?? ''
+                }
+                placeholder="0"
+                onBlur={(event) =>
+                  commitNumber(
+                    'minStipend',
+                    event.target.value
+                  )
+                }
+              />
+            </FilterBlock>
+
+            <FilterBlock label="Max months">
+              <input
+                key={`dur-${filters.maxDuration}`}
+                type="number"
+                min="1"
+                className="input"
+                defaultValue={
+                  filters.maxDuration ?? ''
+                }
+                placeholder="Any"
+                onBlur={(event) =>
+                  commitNumber(
+                    'maxDuration',
+                    event.target.value
+                  )
+                }
+              />
+            </FilterBlock>
           </div>
 
-          <button
-            type="button"
-            className="btn-secondary w-full"
-            onClick={clearFilters}
-          >
-            Clear filters
-          </button>
+          <FilterBlock label="Starts on or after">
+            <input
+              type="date"
+              className="input"
+              value={filters.startAfter ?? ''}
+              onChange={(event) =>
+                commitFilters({
+                  startAfter:
+                    event.target.value || null,
+                })
+              }
+            />
+          </FilterBlock>
+
+          {facets.industries.length > 0 && (
+            <FilterBlock label="Industry">
+              <select
+                className="input"
+                value={filters.industry}
+                onChange={(event) =>
+                  commitFilters({
+                    industry:
+                      event.target.value,
+                  })
+                }
+              >
+                <option value="">
+                  All industries
+                </option>
+                {facets.industries.map((name) => (
+                  <option key={name} value={name}>
+                    {name}
+                  </option>
+                ))}
+              </select>
+            </FilterBlock>
+          )}
+
+          <label className="flex items-center gap-2 text-sm font-semibold">
+            <input
+              type="checkbox"
+              className="h-4 w-4"
+              checked={filters.verifiedOnly}
+              onChange={(event) =>
+                commitFilters({
+                  verifiedOnly:
+                    event.target.checked,
+                })
+              }
+            />
+            <ShieldCheck className="h-4 w-4 text-emerald-600" />
+            Verified companies only
+          </label>
         </aside>
 
         <div>
           <div className="mb-4 flex items-center justify-between">
             <p className="text-sm text-slate-500">
               <b className="text-slate-900 dark:text-white">
-                {filtered.length}
+                {result.total}
               </b>{' '}
-              internships found
+              internship
+              {result.total === 1 ? '' : 's'} found
             </p>
+
+            {pageCount > 1 && (
+              <p className="text-sm text-slate-500">
+                Page {currentPage} of {pageCount}
+              </p>
+            )}
           </div>
 
-          {filtered.length > 0 ? (
+          {loading ? (
+            <div className="grid gap-5 xl:grid-cols-2">
+              {Array.from({ length: 6 }).map(
+                (_, index) => (
+                  <div
+                    key={index}
+                    className="card h-72 animate-pulse bg-slate-100 dark:bg-slate-900"
+                  />
+                )
+              )}
+            </div>
+          ) : error ? (
+            <>
+              <EmptyState
+                title="Unable to load internships"
+                text={error}
+              />
+              <div className="mt-5 text-center">
+                <button
+                  type="button"
+                  className="btn-primary"
+                  onClick={() =>
+                    setReloadNonce(
+                      (value) => value + 1
+                    )
+                  }
+                >
+                  Try again
+                </button>
+              </div>
+            </>
+          ) : rows.length === 0 ? (
+            <EmptyState
+              title="No internships found"
+              text="No approved internships match your filters. Try broadening or clearing them."
+              action={
+                filtersActive ? (
+                  <button
+                    type="button"
+                    className="btn-primary"
+                    onClick={clearFilters}
+                  >
+                    Clear filters
+                  </button>
+                ) : null
+              }
+            />
+          ) : (
             <>
               <div className="grid gap-5 xl:grid-cols-2">
-                {filtered
-                  .slice(0, limit)
-                  .map((item) => (
-                    <InternshipCard
-                      key={item.id}
-                      item={item}
-                    />
-                  ))}
+                {rows.map((item) => (
+                  <InternshipCard
+                    key={item.id}
+                    item={item}
+                  />
+                ))}
               </div>
 
-              {limit < filtered.length && (
-                <div className="mt-8 text-center">
+              {pageCount > 1 && (
+                <div className="mt-8 flex items-center justify-center gap-3">
                   <button
                     type="button"
                     className="btn-secondary"
+                    disabled={currentPage <= 1}
                     onClick={() =>
-                      setLimit(
-                        (current) =>
-                          current + 9
+                      commitFilters(
+                        {
+                          page: currentPage - 1,
+                        },
+                        { resetPage: false }
                       )
                     }
                   >
-                    Load more
+                    <ChevronLeft className="h-4 w-4" />
+                    Previous
+                  </button>
+
+                  <span className="text-sm font-semibold text-slate-500">
+                    {currentPage} / {pageCount}
+                  </span>
+
+                  <button
+                    type="button"
+                    className="btn-secondary"
+                    disabled={
+                      currentPage >= pageCount
+                    }
+                    onClick={() =>
+                      commitFilters(
+                        {
+                          page: currentPage + 1,
+                        },
+                        { resetPage: false }
+                      )
+                    }
+                  >
+                    Next
+                    <ChevronRight className="h-4 w-4" />
                   </button>
                 </div>
               )}
             </>
-          ) : (
-            <EmptyState
-              title="No internships found"
-              text="No approved internships match your filters."
-            />
           )}
         </div>
       </div>
     </Section>
+  )
+}
+
+function FilterBlock({ label, children }) {
+  return (
+    <div>
+      <label className="mb-2 block text-sm font-bold">
+        {label}
+      </label>
+      {children}
+    </div>
   )
 }
 
@@ -755,6 +924,15 @@ export function InternshipDetail() {
 
       setApplication(
         createdApplication
+      )
+
+      void trackEvent(
+        'application_submitted',
+        {
+          category: item.category || '',
+          work_mode: item.work_mode || '',
+        },
+        { role: 'student' }
       )
 
       toast.success(

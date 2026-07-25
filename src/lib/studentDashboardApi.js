@@ -1,5 +1,7 @@
 import { supabase } from './supabase'
 import { getPublicInternships } from './internshipsApi'
+import { rankRecommendations } from './recommendationRules'
+import { calculateProfileStrengthScore } from './profileStrengthRules'
 
 function normalizeRelation(value) {
   if (Array.isArray(value)) {
@@ -68,149 +70,6 @@ function prepareInternship(record) {
   }
 }
 
-function calculateProfileStrength(
-  studentProfile
-) {
-  if (!studentProfile) {
-    return 0
-  }
-
-  const checks = [
-    Boolean(studentProfile.college),
-    Boolean(studentProfile.degree),
-    Boolean(studentProfile.bio),
-
-    normalizeArray(
-      studentProfile.skills
-    ).length > 0,
-
-    normalizeArray(
-      studentProfile.preferred_categories
-    ).length > 0,
-
-    normalizeArray(
-      studentProfile.preferred_locations
-    ).length > 0,
-
-    normalizeArray(
-      studentProfile.preferred_work_modes
-    ).length > 0,
-
-    Boolean(
-      studentProfile.portfolio_url
-    ),
-
-    Boolean(
-      studentProfile.linkedin_url
-    ),
-
-    Boolean(
-      studentProfile.primary_resume_path
-    ),
-  ]
-
-  const completed =
-    checks.filter(Boolean).length
-
-  return Math.round(
-    (completed / checks.length) * 100
-  )
-}
-
-function calculateRecommendationScore(
-  internship,
-  studentProfile
-) {
-  let score = 0
-
-  const categories =
-    normalizeArray(
-      studentProfile
-        ?.preferred_categories
-    )
-      .map((value) =>
-        String(value).toLowerCase()
-      )
-
-  const locations =
-    normalizeArray(
-      studentProfile
-        ?.preferred_locations
-    )
-      .map((value) =>
-        String(value).toLowerCase()
-      )
-
-  const workModes =
-    normalizeArray(
-      studentProfile
-        ?.preferred_work_modes
-    )
-      .map((value) =>
-        String(value).toLowerCase()
-      )
-
-  const studentSkills =
-    normalizeArray(
-      studentProfile?.skills
-    )
-      .map((value) =>
-        String(value).toLowerCase()
-      )
-
-  if (
-    categories.includes(
-      String(
-        internship.category || ''
-      ).toLowerCase()
-    )
-  ) {
-    score += 4
-  }
-
-  if (
-    locations.includes(
-      String(
-        internship.location || ''
-      ).toLowerCase()
-    )
-  ) {
-    score += 3
-  }
-
-  if (
-    workModes.includes(
-      String(
-        internship.work_mode || ''
-      ).toLowerCase()
-    )
-  ) {
-    score += 2
-  }
-
-  const requiredSkills =
-    normalizeArray(
-      internship.skills_required
-    )
-      .map((value) =>
-        String(value).toLowerCase()
-      )
-
-  const matchingSkills =
-    requiredSkills.filter(
-      (skill) =>
-        studentSkills.includes(skill)
-    )
-
-  score += matchingSkills.length
-
-  if (internship.featured) {
-    score += 1
-  }
-
-  return score
-}
-
 export async function getStudentDashboardData() {
   const {
     data: { user },
@@ -228,11 +87,18 @@ export async function getStudentDashboardData() {
   }
 
   const [
+    profileResult,
     applicationsResult,
     savedResult,
     studentProfileResult,
     publicInternships,
   ] = await Promise.all([
+    supabase
+      .from('profiles')
+      .select('full_name, phone')
+      .eq('id', user.id)
+      .maybeSingle(),
+
     supabase
       .from('applications')
       .select(`
@@ -278,8 +144,15 @@ export async function getStudentDashboardData() {
         preferred_locations,
         preferred_work_modes,
         portfolio_url,
+        github_url,
         linkedin_url,
-        primary_resume_path
+        primary_resume_path,
+        projects,
+        experience,
+        certifications,
+        achievements,
+        languages,
+        career_interests
       `)
       .eq('user_id', user.id)
       .maybeSingle(),
@@ -306,44 +179,26 @@ export async function getStudentDashboardData() {
     studentProfileResult.data
 
   const appliedInternshipIds =
-    new Set(
-      applications.map(
-        (application) =>
-          String(
-            application.internship_id
-          )
-      )
+    applications.map(
+      (application) =>
+        String(
+          application.internship_id
+        )
     )
 
+  // Shared, explainable ranking engine (same logic as the recommendations
+  // page) limited to the top three matches for the dashboard preview.
   const recommendations =
-    publicInternships
-      .filter(
-        (internship) =>
-          !appliedInternshipIds.has(
-            String(internship.id)
-          )
-      )
-      .map((internship) => ({
-        internship:
-          prepareInternship(
-            internship
-          ),
-
-        score:
-          calculateRecommendationScore(
-            internship,
-            studentProfile
-          ),
-      }))
-      .sort(
-        (first, second) =>
-          second.score - first.score
-      )
-      .slice(0, 3)
-      .map(
-        (record) =>
-          record.internship
-      )
+    rankRecommendations(
+      publicInternships,
+      studentProfile,
+      {
+        excludeIds: appliedInternshipIds,
+        limit: 3,
+      }
+    ).map((internship) =>
+      prepareInternship(internship)
+    )
 
   const interviewCount =
     applications.filter(
@@ -380,9 +235,12 @@ export async function getStudentDashboardData() {
     recommendations,
 
     profileStrength:
-      calculateProfileStrength(
-        studentProfile
-      ),
+      calculateProfileStrengthScore({
+        ...(studentProfile || {}),
+        full_name:
+          profileResult.data?.full_name,
+        phone: profileResult.data?.phone,
+      }),
 
     studentProfile,
   }

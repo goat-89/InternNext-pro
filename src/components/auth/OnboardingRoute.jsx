@@ -162,6 +162,18 @@ export default function OnboardingRoute({
     )
   }
 
+  if (
+    profile.account_status ===
+    'deleted'
+  ) {
+    return (
+      <Navigate
+        to="/account-deleted"
+        replace
+      />
+    )
+  }
+
   if (profile.role !== role) {
     return (
       <Navigate

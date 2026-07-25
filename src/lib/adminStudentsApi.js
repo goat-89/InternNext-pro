@@ -167,23 +167,13 @@ export async function updateStudentAccountStatus(
   await requireAdmin()
 
   const { data, error } = await supabase
-    .from('profiles')
-    .update({
-      account_status: accountStatus,
-      updated_at:
-        new Date().toISOString(),
-    })
-    .eq('id', studentId)
-    .eq('role', 'student')
-    .select(`
-      id,
-      email,
-      full_name,
-      role,
-      account_status,
-      updated_at
-    `)
-    .maybeSingle()
+    .rpc(
+      'admin_update_student_account_status',
+      {
+        p_student_id: studentId,
+        p_account_status: accountStatus,
+      }
+    )
 
   if (error) {
     throw error

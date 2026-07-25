@@ -1,46 +1,88 @@
-import { supabase } from './supabase';
+import {
+  normalizeNotificationDeepLink,
+} from './notificationDeepLinks'
+import { supabase } from './supabase'
 
 export const NOTIFICATIONS_CHANGED_EVENT =
-  'internnext:notifications-changed';
+  'internnext:notifications-changed'
 
 export function notifyNotificationStateChanged() {
   if (typeof window === 'undefined') {
-    return;
+    return
   }
 
   window.dispatchEvent(
     new CustomEvent(
       NOTIFICATIONS_CHANGED_EVENT
     )
-  );
+  )
 }
 
 async function getCurrentUserId() {
   const response =
-    await supabase.auth.getUser();
+    await supabase.auth.getUser()
 
   const user =
-    response.data?.user ?? null;
+    response.data?.user ?? null
 
   if (response.error) {
-    throw response.error;
+    throw response.error
   }
 
   if (!user) {
     throw new Error(
       'You must sign in to view notifications.'
-    );
+    )
   }
 
-  return user.id;
+  return user.id
+}
+
+function getSafeLimit(limit) {
+  return Math.min(
+    Math.max(Number(limit) || 50, 1),
+    100
+  )
+}
+
+export function normalizeNotification(
+  notification
+) {
+  const safeLink =
+    normalizeNotificationDeepLink(
+      notification.deep_link ||
+        notification.link ||
+        null
+    )
+
+  return {
+    ...notification,
+    user_id:
+      notification.recipient_user_id ||
+      notification.user_id,
+    message:
+      notification.body ||
+      notification.message ||
+      '',
+    link: safeLink,
+    deep_link: safeLink,
+    read_at:
+      notification.read_at ||
+      (notification.is_read
+        ? notification.updated_at
+        : null),
+  }
 }
 
 export async function getNotifications({
   limit = 50,
   unreadOnly = false,
+  cursor = null,
+  category = 'all',
+  includeArchived = false,
 } = {}) {
   const userId =
-    await getCurrentUserId();
+    await getCurrentUserId()
 
   let query = supabase
     .from('notifications')
@@ -48,39 +90,78 @@ export async function getNotifications({
       `
         id,
         user_id,
+        recipient_user_id,
+        event_id,
+        event_key,
+        category,
+        priority,
         title,
         message,
+        body,
         link,
+        deep_link,
+        image_url,
         read_at,
-        created_at
+        is_read,
+        archived_at,
+        expires_at,
+        metadata,
+        created_at,
+        updated_at
       `
     )
-    .eq('user_id', userId)
+    .eq('recipient_user_id', userId)
     .order('created_at', {
       ascending: false,
     })
-    .limit(limit);
+    .limit(getSafeLimit(limit))
 
   if (unreadOnly) {
     query = query.is(
       'read_at',
       null
-    );
+    )
+  }
+
+  if (!includeArchived) {
+    query = query.is(
+      'archived_at',
+      null
+    )
+  }
+
+  if (
+    category &&
+    category !== 'all'
+  ) {
+    query = query.eq(
+      'category',
+      category
+    )
+  }
+
+  if (cursor) {
+    query = query.lt(
+      'created_at',
+      cursor
+    )
   }
 
   const response =
-    await query;
+    await query
 
   if (response.error) {
-    throw response.error;
+    throw response.error
   }
 
-  return response.data ?? [];
+  return (response.data ?? []).map(
+    normalizeNotification
+  )
 }
 
 export async function getUnreadNotificationCount() {
   const userId =
-    await getCurrentUserId();
+    await getCurrentUserId()
 
   const response =
     await supabase
@@ -89,14 +170,15 @@ export async function getUnreadNotificationCount() {
         count: 'exact',
         head: true,
       })
-      .eq('user_id', userId)
-      .is('read_at', null);
+      .eq('recipient_user_id', userId)
+      .is('read_at', null)
+      .is('archived_at', null)
 
   if (response.error) {
-    throw response.error;
+    throw response.error
   }
 
-  return response.count ?? 0;
+  return response.count ?? 0
 }
 
 export async function markNotificationRead(
@@ -105,66 +187,79 @@ export async function markNotificationRead(
   if (!notificationId) {
     throw new Error(
       'Notification ID is required.'
-    );
+    )
+  }
+
+  const response =
+    await supabase.rpc(
+      'mark_notification_read',
+      {
+        p_notification_id:
+          notificationId,
+      }
+    )
+
+  if (response.error) {
+    throw response.error
+  }
+
+  notifyNotificationStateChanged()
+
+  return response.data
+}
+
+export async function markAllNotificationsRead() {
+  const response =
+    await supabase.rpc(
+      'mark_all_notifications_read'
+    )
+
+  if (response.error) {
+    throw response.error
+  }
+
+  notifyNotificationStateChanged()
+
+  return response.data ?? 0
+}
+
+export async function archiveNotification(
+  notificationId
+) {
+  if (!notificationId) {
+    throw new Error(
+      'Notification ID is required.'
+    )
   }
 
   const userId =
-    await getCurrentUserId();
+    await getCurrentUserId()
 
   const response =
     await supabase
       .from('notifications')
       .update({
-        read_at:
+        archived_at:
           new Date().toISOString(),
       })
       .eq('id', notificationId)
-      .eq('user_id', userId)
-      .select(
-        `
-          id,
-          read_at
-        `
-      )
-      .maybeSingle();
+      .eq('recipient_user_id', userId)
+      .select('id, archived_at')
+      .maybeSingle()
 
   if (response.error) {
-    throw response.error;
+    throw response.error
   }
 
   if (!response.data) {
     throw new Error(
       'Notification not found.'
-    );
+    )
   }
 
-  notifyNotificationStateChanged();
+  notifyNotificationStateChanged()
 
-  return response.data;
-}
-
-export async function markAllNotificationsRead() {
-  const userId =
-    await getCurrentUserId();
-
-  const response =
-    await supabase
-      .from('notifications')
-      .update({
-        read_at:
-          new Date().toISOString(),
-      })
-      .eq('user_id', userId)
-      .is('read_at', null)
-      .select('id');
-
-  if (response.error) {
-    throw response.error;
-  }
-
-  notifyNotificationStateChanged();
-
-  return response.data ?? [];
+  return response.data
 }
 
 export async function deleteNotification(
@@ -173,40 +268,40 @@ export async function deleteNotification(
   if (!notificationId) {
     throw new Error(
       'Notification ID is required.'
-    );
+    )
   }
 
   const userId =
-    await getCurrentUserId();
+    await getCurrentUserId()
 
   const response =
     await supabase
       .from('notifications')
       .delete()
       .eq('id', notificationId)
-      .eq('user_id', userId);
+      .eq('recipient_user_id', userId)
 
   if (response.error) {
-    throw response.error;
+    throw response.error
   }
 
-  notifyNotificationStateChanged();
+  notifyNotificationStateChanged()
 
-  return true;
+  return true
 }
 
 export async function subscribeToNotifications(
   onChange
 ) {
   const userId =
-    await getCurrentUserId();
+    await getCurrentUserId()
 
   const uniqueId =
     String(Date.now()) +
     '-' +
     Math.random()
       .toString(36)
-      .slice(2);
+      .slice(2)
 
   const channel =
     supabase.channel(
@@ -214,7 +309,7 @@ export async function subscribeToNotifications(
         userId +
         '-' +
         uniqueId
-    );
+    )
 
   const handlePayload = (
     payload
@@ -223,50 +318,32 @@ export async function subscribeToNotifications(
       typeof onChange ===
       'function'
     ) {
-      onChange(payload);
+      onChange(payload)
     }
 
-    notifyNotificationStateChanged();
-  };
+    notifyNotificationStateChanged()
+  }
 
-  channel.on(
-    'postgres_changes',
-    {
-      event: 'INSERT',
-      schema: 'public',
-      table: 'notifications',
-      filter:
-        'user_id=eq.' +
-        userId,
-    },
-    handlePayload
-  );
+  const filter =
+    'recipient_user_id=eq.' +
+    userId
 
-  channel.on(
-    'postgres_changes',
-    {
-      event: 'UPDATE',
-      schema: 'public',
-      table: 'notifications',
-      filter:
-        'user_id=eq.' +
-        userId,
-    },
-    handlePayload
-  );
-
-  channel.on(
-    'postgres_changes',
-    {
-      event: 'DELETE',
-      schema: 'public',
-      table: 'notifications',
-      filter:
-        'user_id=eq.' +
-        userId,
-    },
-    handlePayload
-  );
+  for (const event of [
+    'INSERT',
+    'UPDATE',
+    'DELETE',
+  ]) {
+    channel.on(
+      'postgres_changes',
+      {
+        event,
+        schema: 'public',
+        table: 'notifications',
+        filter,
+      },
+      handlePayload
+    )
+  }
 
   channel.subscribe(
     function handleStatus(
@@ -277,7 +354,7 @@ export async function subscribeToNotifications(
         console.error(
           'Notification realtime error:',
           error
-        );
+        )
       }
 
       if (
@@ -286,29 +363,29 @@ export async function subscribeToNotifications(
       ) {
         console.error(
           'Notification channel failed.'
-        );
+        )
       }
     }
-  );
+  )
 
-  let removed = false;
+  let removed = false
 
   return async function unsubscribe() {
     if (removed) {
-      return;
+      return
     }
 
-    removed = true;
+    removed = true
 
     try {
       await supabase.removeChannel(
         channel
-      );
+      )
     } catch (error) {
       console.error(
         'Unable to remove notification channel:',
         error
-      );
+      )
     }
-  };
+  }
 }

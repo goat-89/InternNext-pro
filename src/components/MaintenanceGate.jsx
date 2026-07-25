@@ -17,7 +17,7 @@ const MAINTENANCE_ALLOWED_PATHS = new Set([
 '/login',
 '/login/student',
 '/login/employer',
-'/login/admin',
+'/internal/access',
 '/forgot-password',
 '/reset-password',
 '/verify-email',
@@ -100,11 +100,11 @@ return ( <main className="grid min-h-screen place-items-center bg-gradient-to-br
       </button>
 
       <Link
-        to="/login/admin"
+        to="/internal/access"
         className="inline-flex items-center justify-center gap-2 rounded-2xl border border-white/20 bg-white/10 px-5 py-3 text-sm font-black text-white transition hover:bg-white/15"
       >
         <ShieldCheck size={17} />
-        Administrator login
+        Operations access
       </Link>
     </div>
   </section>

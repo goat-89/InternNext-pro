@@ -19,12 +19,13 @@ Current provider hierarchy is:
 BrowserRouter
   AuthProvider
     PlatformSettingsProvider
-      MaintenanceGate
-        App
+      AppProvider
+        MaintenanceGate
+          App
       Toaster
 ```
 
-`AppProvider` is imported but not mounted. Because `Navbar`, `InternshipCard`, internship pages, and saved-internship UI call `useApp()`, this is the highest-priority runtime issue.
+`AppProvider` is mounted around the application inside `PlatformSettingsProvider`, so public pages, saved-internship controls, and theme state can use `useApp()` safely.
 
 ## Completed Features
 
@@ -44,43 +45,48 @@ BrowserRouter
 - Admin dashboard, student management, company review, internship review, audit logs, reports, and platform settings screens exist.
 - Notifications support list, unread count, mark read, mark all read, delete, and realtime subscriptions.
 - Maintenance mode and public internship browsing gates are implemented through platform settings.
+- Core Supabase schema, RLS, secure RPCs, storage buckets, and storage policies are tracked in `supabase/migrations`.
+- Razorpay order creation, Checkout verification, payment history, admin payment review, and signed webhook processing are implemented through Supabase Edge Functions and payment migrations.
+- Contact and employer support forms create persistent support tickets, with an admin support queue for ticket review and status updates.
+- Employer access invite creation, validation, acceptance, and revocation are implemented, including the `/employer-access/:token` route.
+- Student and employer account deletion requests are implemented through a secure RPC and deleted-account route handling.
+- Route-level code splitting is implemented for major public, auth, student, employer, and admin routes.
+- Automated tests exist for formatting and auth-route behavior.
+- Public, pricing, and dashboard pages no longer depend on `src/data/mockData.js` for production-routed flows.
+- Development, staging, and production environment separation is documented.
+- A deployment checklist covers callbacks, migrations, RLS, Storage, Edge Functions, Razorpay, notification scheduling, backups, smoke tests, and rollback.
+- Public startup configuration is validated centrally, and `.env.example` contains names and safe placeholders only.
+- Paid subscriptions and employer entitlements are activated from verified Razorpay payments and enforced server-side.
+- Notification events, preferences, delivery jobs, retries, provider settings, monitoring, retention, scheduling, and digest delivery are implemented.
+- Repeatable catalog and behavior verification covers core RLS, RPC, role, payment, subscription, notification, and Storage authorization boundaries.
+- Application private notes and owner writes are hardened against cross-role and suspended-account access.
+- Razorpay browser functions enforce environment-specific origin allowlists and return safe structured errors with request reference IDs.
+- Razorpay webhook parsing, signature verification, and duplicate-event races are hardened without exposing database or provider errors.
+- Authenticated frontend failures use safe reference IDs and privacy-limited, rate-limited operational event reporting.
+- Administrators have a system health screen for operational events, payment failures, webhook failures, notification jobs, and worker status.
+- Playwright smoke coverage exists for public routes, authentication surfaces, protected routes, role separation, administrator health, billing access, and responsive layouts.
+- Structured terms, privacy, cookies, refunds, employer terms, student safety, community, deletion, grievance, and acceptable-use pages are implemented.
+- Public help search, career and employer resources, configured contact details, and working footer navigation are implemented.
+- A public privacy-safe health probe, administrator-managed operational-event retention, cleanup previews, audited cleanup, and `pg_cron` scheduling support are implemented.
 
 ## Partially Implemented Features
 
-- Dashboard routes are mixed between real implementations and generic placeholders.
-- Payments and pricing are UI/demo only and do not process real payments.
-- Public site pages, blog, help, legal, and contact are mostly static/demo content.
-- Contact form only displays a toast after a timeout.
-- Admin reports depend on `get_admin_reporting_overview`, but CSV helper code contains source artifacts that break export logic.
-- Employer access invite API exists, but no route handles `/employer-access/:token`.
-- Platform settings UI exists, but database RPCs and RLS are not included in the repository.
-- Notifications UI exists, but notification creation/delivery workflows are not included.
-- Student and employer profile/storage flows are implemented, but storage policies are not present in the repository.
+- Legal drafts require professional review, final operator details, approved contacts, and effective dates before public launch.
+- Student and employer profile/storage flows are implemented, but production deployment still depends on applying the storage migrations and verifying bucket policies in Supabase.
+- Production authorization verification must still be run against staging and the read-only catalog check run against production before launch.
+- External frontend/health monitors and alert destinations must still be configured and tested separately for staging and production.
 
 ## Missing Features
 
-- Supabase schema migrations.
-- Row Level Security policy migrations.
-- Storage bucket policy migrations.
-- Payment provider integration.
-- Server-side payment webhook verification.
-- Persistent contact/support ticket workflow.
-- Employer access invite acceptance page.
-- Account deletion workflow.
-- Automated tests.
-- Route-level code splitting.
-- Production documentation that matches the current Supabase implementation.
+- Expanded automated test coverage for critical student, employer, admin, payment, and support workflows.
+- Production provisioning of external uptime monitors and incident alert routing.
+- Professional legal approval and final operator configuration for public legal documents.
 
 ## Known Bugs
 
-- `AppProvider` is not mounted in `src/main.jsx`, causing any component using `useApp()` to throw at runtime.
-- `src/App.jsx` contains a stray `s/>` after the admin settings route.
-- `src/lib/adminReportsApi.js` contains literal markdown fence artifacts inside JavaScript.
-- `src/lib/adminAuditApi.js` contains literal markdown fence artifacts inside JavaScript.
-- `src/pages/auth/ForgotPassword.jsx` calls `requestPasswordReset(email)` again in the catch block without `await`.
-- Several user-facing strings contain encoding artifacts such as `â€¦`, `Â©`, and `â‚¹`.
-- README still describes demo/localStorage behavior and is obsolete.
-- Build passes, but Vite warns that the main JS chunk is larger than 500 kB.
+- Legal drafts must not be treated as approved legal advice until professional review is recorded.
+- Test coverage is still narrow relative to the size of the platform.
+
 
 ## Expected Supabase Tables
 
@@ -328,13 +334,106 @@ Expected columns inferred from API usage:
 - `created_at`
 - `status`
 
+### `support_tickets`
+
+Expected columns:
+
+- `id`
+- `requester_user_id`
+- `full_name`
+- `email`
+- `phone`
+- `category`
+- `subject`
+- `message`
+- `status`
+- `admin_notes`
+- `resolved_at`
+- `created_at`
+- `updated_at`
+
+Relationships:
+
+- `requester_user_id` references `profiles.id`.
+
+### `payment_orders`
+
+Expected columns:
+
+- `id`
+- `user_id`
+- `plan_key`
+- `plan_name`
+- `role_scope`
+- `amount`
+- `currency`
+- `receipt`
+- `razorpay_order_id`
+- `razorpay_payment_id`
+- `status`
+- `failure_reason`
+- `billing_name`
+- `billing_email`
+- `billing_phone`
+- `billing_gst_number`
+- `metadata`
+- `created_at`
+- `updated_at`
+- `paid_at`
+
+Relationships:
+
+- `user_id` references `profiles.id`.
+
+### `payment_webhook_events`
+
+Expected columns:
+
+- `id`
+- `razorpay_event_id`
+- `event_type`
+- `payload`
+- `processed_at`
+- `created_at`
+
+### `operational_events`
+
+Expected columns:
+
+- `id`
+- `source`
+- `event_type`
+- `severity`
+- `code`
+- `request_id`
+- `correlation_id`
+- `user_id`
+- `route`
+- `safe_message`
+- `metadata`
+- `status`
+- `occurred_at`
+- `resolved_at`
+- `resolved_by`
+- `created_at`
+
+### `operational_event_retention_settings`
+
+Expected columns:
+
+- `id`
+- `enabled`
+- `resolved_event_days`
+- `ignored_event_days`
+- `open_noncritical_event_days`
+- `updated_at`
+- `updated_by`
+
 ## Expected Storage Buckets
 
 - `student-avatars`: public student avatar images.
 - `student-resumes`: private student resume PDFs, accessed through signed URLs.
 - `company-assets`: public company logo and cover images.
-
-An obsolete, unrouted file references a `resumes` bucket. Current storage APIs expect `student-resumes`.
 
 ## Security Concerns
 
@@ -351,30 +450,21 @@ An obsolete, unrouted file references a `resumes` bucket. Current storage APIs e
 
 ## Prioritized Implementation Roadmap
 
-1. Fix the runtime foundation: mount `AppProvider`, remove stray JSX/text artifacts, fix admin export helpers, and fix duplicate password reset request behavior.
-2. Add Supabase schema migrations for all expected core tables, constraints, indexes, and enum/check constraints.
-3. Add RLS policies and secure RPCs for profiles, onboarding, admin actions, employer ownership, student ownership, applications, notifications, settings, and storage path updates.
-4. Add storage buckets and storage policies for `student-avatars`, `student-resumes`, and `company-assets`.
-5. Stabilize student browse, save, apply, withdraw, interviews, profile, avatar, and resume flows end to end.
-6. Stabilize employer company approval, internship lifecycle, applicant management, interview scheduling, analytics, and resume access.
-7. Stabilize admin company review, internship review, student management, reports, audit logs, platform settings, and notifications.
-8. Replace demo payment/contact flows with production backend integrations.
-9. Remove obsolete workspace files, update README, and clean encoding artifacts.
-10. Add tests and route-level code splitting.
+1. Obtain professional legal approval and configure final operator and grievance details.
+2. Configure staging and production uptime monitors and verify failure/recovery alert routing.
+3. Expand Playwright coverage into mutation workflows with disposable staging fixtures.
 
 ## Acceptance Criteria For Highest-Priority Unfinished Feature
 
-Highest-priority unfinished feature: restore the runtime foundation by correctly mounting `AppProvider` and repairing source artifacts that currently pass build but can break runtime behavior.
+Highest-priority unfinished feature: professional legal approval and final
+operator configuration.
 
 Acceptance criteria:
 
-- `AppProvider` wraps all components that call `useApp()`.
-- Public routes render without `useApp must be used inside AppProvider` errors.
-- Student saved-internship controls can read saved state from context.
-- Theme toggle in the public navbar works without crashing.
-- Admin settings route has no stray rendered text from malformed JSX.
-- Admin reports CSV helpers do not include markdown fence artifacts.
-- Admin audit export helper loops correctly and returns accumulated logs.
-- Forgot password failure path does not trigger a second reset request.
-- `npm run build` passes.
-- No application source outside the targeted runtime-fix files is modified when implementing this feature.
+- A qualified professional approves every public legal document.
+- The legal entity, registered office, grievance officer, and monitored contact
+  channels are published.
+- Effective dates, versions, retention periods, cookie behavior, billing terms,
+  and dispute handling are approved and recorded.
+- `docs/LEGAL_REVIEW_CHECKLIST.md` and the legal items in
+  `docs/DEPLOYMENT_CHECKLIST.md` are complete.

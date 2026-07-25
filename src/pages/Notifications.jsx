@@ -8,8 +8,10 @@ import {
 import {
   Bell,
   CheckCheck,
+  Archive,
   Inbox,
   LoaderCircle,
+  Settings,
   Trash2,
 } from 'lucide-react';
 
@@ -35,6 +37,8 @@ import {
   getNotifications,
   markAllNotificationsRead,
   markNotificationRead,
+  archiveNotification,
+  normalizeNotification,
   subscribeToNotifications,
 } from '../lib/notificationsApi';
 
@@ -48,6 +52,18 @@ function getNotificationPath(role) {
   }
 
   return '/student/notifications';
+}
+
+function getNotificationSettingsPath(role) {
+  if (role === 'employer') {
+    return '/employer/notification-settings';
+  }
+
+  if (role === 'admin') {
+    return '/admin/notification-settings';
+  }
+
+  return '/student/notification-settings';
 }
 
 function getRoleNavigation(role) {
@@ -164,6 +180,72 @@ function getRelativeTime(value) {
   ).format(amount, unit);
 }
 
+const pageSize = 25;
+
+const categoryOptions = [
+  ['all', 'All categories'],
+  ['application', 'Applications'],
+  ['interview', 'Interviews'],
+  ['payment', 'Payments'],
+  ['subscription', 'Subscriptions'],
+  ['support', 'Support'],
+  ['moderation', 'Moderation'],
+  ['security', 'Security'],
+  ['system', 'System'],
+];
+
+function mergeNotification(
+  items,
+  notification
+) {
+  if (!notification?.id) {
+    return items;
+  }
+
+  const normalized =
+    normalizeNotification(
+      notification
+    );
+
+  const existingIndex =
+    items.findIndex(
+      function findItem(item) {
+        return item.id === normalized.id;
+      }
+    );
+
+  if (existingIndex === -1) {
+    return [
+      normalized,
+      ...items,
+    ].sort(
+      function sortNewest(first, second) {
+        return (
+          new Date(
+            second.created_at
+          ).getTime() -
+          new Date(
+            first.created_at
+          ).getTime()
+        );
+      }
+    );
+  }
+
+  return items.map(
+    function updateItem(item) {
+      if (item.id !== normalized.id) {
+        return item;
+      }
+
+      return {
+        ...item,
+        ...normalized,
+      };
+    }
+  );
+}
+
 export default function Notifications() {
   const navigate = useNavigate();
   const { profile } = useAuth();
@@ -179,6 +261,15 @@ export default function Notifications() {
 
   const [filter, setFilter] =
     useState('all');
+
+  const [category, setCategory] =
+    useState('all');
+
+  const [hasMore, setHasMore] =
+    useState(false);
+
+  const [loadingMore, setLoadingMore] =
+    useState(false);
 
   const [markingAll, setMarkingAll] =
     useState(false);
@@ -226,9 +317,15 @@ export default function Notifications() {
     async function loadNotifications(options) {
       const silent =
         options?.silent === true;
+      const append =
+        options?.append === true;
+      const cursor =
+        options?.cursor || null;
 
       try {
-        if (!silent) {
+        if (append) {
+          setLoadingMore(true);
+        } else if (!silent) {
           setLoading(true);
         }
 
@@ -236,10 +333,64 @@ export default function Notifications() {
 
         const records =
           await getNotifications({
-            limit: 100,
+            limit: pageSize,
+            cursor,
+            category,
+            unreadOnly:
+              filter === 'unread',
           });
 
-        setNotifications(records);
+        setNotifications(
+          function updateNotifications(
+            current
+          ) {
+            if (!append) {
+              return records;
+            }
+
+            const byId = new Map(
+              current.map(
+                function mapCurrent(item) {
+                  return [
+                    item.id,
+                    item,
+                  ];
+                }
+              )
+            );
+
+            records.forEach(
+              function addRecord(record) {
+                byId.set(
+                  record.id,
+                  record
+                );
+              }
+            );
+
+            return Array.from(
+              byId.values()
+            ).sort(
+              function sortNewest(
+                first,
+                second
+              ) {
+                return (
+                  new Date(
+                    second.created_at
+                  ).getTime() -
+                  new Date(
+                    first.created_at
+                  ).getTime()
+                );
+              }
+            );
+          }
+        );
+
+        setHasMore(
+          records.length === pageSize
+        );
       } catch (loadError) {
         console.error(
           'Unable to load notifications:',
@@ -251,12 +402,14 @@ export default function Notifications() {
             'Unable to load notifications.'
         );
       } finally {
-        if (!silent) {
+        if (append) {
+          setLoadingMore(false);
+        } else if (!silent) {
           setLoading(false);
         }
       }
     },
-    []
+    [category, filter]
   );
 
   useEffect(
@@ -272,8 +425,75 @@ export default function Notifications() {
       let unsubscribe = null;
 
       subscribeToNotifications(
-        function handleRealtimeChange() {
+        function handleRealtimeChange(payload) {
           if (active) {
+            if (
+              payload?.eventType ===
+              'DELETE'
+            ) {
+              setNotifications(
+                function removeDeleted(
+                  items
+                ) {
+                  return items.filter(
+                    function keepItem(
+                      item
+                    ) {
+                      return (
+                        item.id !==
+                        payload.old?.id
+                      );
+                    }
+                  );
+                }
+              );
+              return;
+            }
+
+            if (payload?.new?.id) {
+              const next =
+                normalizeNotification(
+                  payload.new
+                );
+
+              const categoryMatches =
+                category === 'all' ||
+                next.category === category;
+              const unreadMatches =
+                filter !== 'unread' ||
+                !next.read_at;
+
+              setNotifications(
+                function reconcileRealtime(
+                  items
+                ) {
+                  if (
+                    !categoryMatches ||
+                    !unreadMatches ||
+                    next.archived_at
+                  ) {
+                    return items.filter(
+                      function removeItem(
+                        item
+                      ) {
+                        return (
+                          item.id !==
+                          next.id
+                        );
+                      }
+                    );
+                  }
+
+                  return mergeNotification(
+                    items,
+                    next
+                  );
+                }
+              );
+
+              return;
+            }
+
             loadNotifications({
               silent: true,
             });
@@ -311,7 +531,11 @@ export default function Notifications() {
         }
       };
     },
-    [loadNotifications]
+    [
+      category,
+      filter,
+      loadNotifications,
+    ]
   );
 
   async function handleMarkRead(
@@ -455,6 +679,39 @@ export default function Notifications() {
     }
   }
 
+  async function handleArchive(
+    notification
+  ) {
+    try {
+      setWorkingId(notification.id);
+
+      await archiveNotification(
+        notification.id
+      );
+
+      setNotifications(
+        function removeArchivedItem(items) {
+          return items.filter(
+            function keepItem(item) {
+              return item.id !== notification.id;
+            }
+          );
+        }
+      );
+
+      toast.success(
+        'Notification archived.'
+      );
+    } catch (archiveError) {
+      toast.error(
+        archiveError?.message ||
+          'Unable to archive notification.'
+      );
+    } finally {
+      setWorkingId(null);
+    }
+  }
+
   return (
     <DashboardShell
       title="Notifications"
@@ -488,29 +745,47 @@ export default function Notifications() {
               </div>
             </div>
 
-            <button
-              type="button"
-              className="btn-secondary justify-center"
-              disabled={
-                markingAll ||
-                unreadCount === 0
-              }
-              onClick={handleMarkAllRead}
-            >
-              {markingAll ? (
-                <LoaderCircle
-                  size={17}
-                  className="animate-spin"
-                />
-              ) : (
-                <CheckCheck size={17} />
-              )}
+            <div className="flex flex-col gap-2 sm:flex-row">
+              <button
+                type="button"
+                className="btn-secondary justify-center"
+                onClick={function openSettings() {
+                  navigate(
+                    getNotificationSettingsPath(
+                      role
+                    )
+                  );
+                }}
+              >
+                <Settings size={17} />
+                Settings
+              </button>
 
-              Mark all read
-            </button>
+              <button
+                type="button"
+                className="btn-secondary justify-center"
+                disabled={
+                  markingAll ||
+                  unreadCount === 0
+                }
+                onClick={handleMarkAllRead}
+              >
+                {markingAll ? (
+                  <LoaderCircle
+                    size={17}
+                    className="animate-spin"
+                  />
+                ) : (
+                  <CheckCheck size={17} />
+                )}
+
+                Mark all read
+              </button>
+            </div>
           </div>
 
-          <div className="mt-5 flex gap-2 border-t pt-5 dark:border-slate-800">
+          <div className="mt-5 flex flex-col gap-3 border-t pt-5 dark:border-slate-800 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex gap-2">
             <button
               type="button"
               className={
@@ -538,6 +813,36 @@ export default function Notifications() {
             >
               Unread ({unreadCount})
             </button>
+            </div>
+
+            <select
+              className="input sm:w-56"
+              value={category}
+              onChange={function changeCategory(
+                event
+              ) {
+                setCategory(
+                  event.target.value
+                );
+              }}
+              aria-label="Filter notifications by category"
+            >
+              {categoryOptions.map(
+                function renderCategory([
+                  value,
+                  label,
+                ]) {
+                  return (
+                    <option
+                      key={value}
+                      value={value}
+                    >
+                      {label}
+                    </option>
+                  );
+                }
+              )}
+            </select>
           </div>
         </section>
 
@@ -546,7 +851,7 @@ export default function Notifications() {
             <div className="text-center">
               <LoaderCircle className="mx-auto animate-spin text-brand-600" />
               <p className="mt-3 text-sm text-slate-500">
-                Loading notifications…
+                Loading notifications...
               </p>
             </div>
           </div>
@@ -666,7 +971,7 @@ export default function Notifications() {
                               </span>
 
                               <span aria-hidden="true">
-                                •
+                                -
                               </span>
 
                               <span>
@@ -707,6 +1012,27 @@ export default function Notifications() {
 
                         <button
                           type="button"
+                          className="btn-secondary px-3"
+                          disabled={working}
+                          aria-label="Archive notification"
+                          onClick={function archiveItem() {
+                            handleArchive(
+                              notification
+                            );
+                          }}
+                        >
+                          {working ? (
+                            <LoaderCircle
+                              size={16}
+                              className="animate-spin"
+                            />
+                          ) : (
+                            <Archive size={16} />
+                          )}
+                        </button>
+
+                        <button
+                          type="button"
                           className="btn-secondary px-3 text-red-600 hover:text-red-700"
                           disabled={working}
                           aria-label="Delete notification"
@@ -730,6 +1056,37 @@ export default function Notifications() {
                   </article>
                 );
               }
+            )}
+
+            {hasMore && (
+              <div className="flex justify-center pt-3">
+                <button
+                  type="button"
+                  className="btn-secondary"
+                  disabled={loadingMore}
+                  onClick={function loadMoreNotifications() {
+                    const last =
+                      notifications[
+                        notifications.length -
+                          1
+                      ];
+
+                    loadNotifications({
+                      append: true,
+                      cursor:
+                        last?.created_at,
+                    });
+                  }}
+                >
+                  {loadingMore && (
+                    <LoaderCircle
+                      className="animate-spin"
+                      size={17}
+                    />
+                  )}
+                  Load more
+                </button>
+              </div>
             )}
           </div>
         )}

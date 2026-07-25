@@ -5,3 +5,12 @@ dist/
 .env.development.local
 .env.production.local
 .env.*.local
+playwright-report/
+test-results/
+tmp/playwright/
+
+# Local temp / stray artifacts
+tmp/
+output/
+supabase/.temp/
+supabase/.branches/

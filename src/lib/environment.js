@@ -7,29 +7,81 @@ export const environment = {
   mode: import.meta.env.MODE,
   isDevelopment: import.meta.env.DEV,
   isProduction: import.meta.env.PROD,
-  supabaseUrl:
-    import.meta.env.VITE_SUPABASE_URL,
+  appUrl: import.meta.env.VITE_APP_URL,
+  supabaseUrl: import.meta.env.VITE_SUPABASE_URL,
   supabaseKey,
+  whatsappOtpEnabled:
+    import.meta.env.VITE_ENABLE_WHATSAPP_OTP ===
+    'true',
 }
 
-export function validateEnvironment() {
-  const missingVariables = []
+function isValidUrl(value, requireHttps) {
+  try {
+    const url = new URL(value)
 
-  if (!environment.supabaseUrl) {
+    return requireHttps
+      ? url.protocol === 'https:'
+      : ['http:', 'https:'].includes(
+          url.protocol
+        )
+  } catch {
+    return false
+  }
+}
+
+export function validateEnvironment(
+  candidate = environment
+) {
+  const missingVariables = []
+  const invalidVariables = []
+
+  if (!candidate.supabaseUrl) {
     missingVariables.push(
       'VITE_SUPABASE_URL'
     )
   }
 
-  if (!environment.supabaseKey) {
+  if (!candidate.supabaseKey) {
     missingVariables.push(
       'VITE_SUPABASE_PUBLISHABLE_KEY or VITE_SUPABASE_ANON_KEY'
     )
   }
 
+  if (
+    candidate.isProduction &&
+    !candidate.appUrl
+  ) {
+    missingVariables.push('VITE_APP_URL')
+  }
+
   if (missingVariables.length > 0) {
     throw new Error(
       `Missing environment variables: ${missingVariables.join(', ')}`
+    )
+  }
+
+  if (
+    !isValidUrl(
+      candidate.supabaseUrl,
+      candidate.isProduction
+    )
+  ) {
+    invalidVariables.push('VITE_SUPABASE_URL')
+  }
+
+  if (
+    candidate.appUrl &&
+    !isValidUrl(
+      candidate.appUrl,
+      candidate.isProduction
+    )
+  ) {
+    invalidVariables.push('VITE_APP_URL')
+  }
+
+  if (invalidVariables.length > 0) {
+    throw new Error(
+      `Invalid environment variables: ${invalidVariables.join(', ')}`
     )
   }
 

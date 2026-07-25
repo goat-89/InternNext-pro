@@ -16,6 +16,7 @@ import { useNavigate } from 'react-router-dom';
 
 import {
 createEmployerInternship,
+getEmployerCompany,
 getEmployerInternshipLimitStatus,
 } from '../lib/employerInternshipsApi';
 
@@ -287,6 +288,59 @@ const companyApproved =
     setSavingAction,
   ] = useState('')
 
+  const [
+    limitStatus,
+    setLimitStatus,
+  ] = useState(null)
+
+  const [
+    limitLoading,
+    setLimitLoading,
+  ] = useState(true)
+
+  const [
+    limitError,
+    setLimitError,
+  ] = useState('')
+
+  const limitReached =
+    Boolean(
+      limitStatus?.limitReached
+    )
+
+  const loadLimitStatus =
+    useCallback(async () => {
+      setLimitLoading(true)
+      setLimitError('')
+
+      try {
+        const result =
+          await getEmployerInternshipLimitStatus()
+
+        setLimitStatus(result)
+
+        return result
+      } catch (error) {
+        console.error(
+          'Unable to load internship limit:',
+          error
+        )
+
+        setLimitError(
+          error?.message ||
+            'Unable to load the employer internship limit.'
+        )
+
+        return null
+      } finally {
+        setLimitLoading(false)
+      }
+    }, [])
+
+  useEffect(() => {
+    void loadLimitStatus()
+  }, [loadLimitStatus])
+
   const minimumDate = getTodayDate()
 
   const saving =
@@ -403,59 +457,6 @@ const companyApproved =
           ? 'review'
           : 'draft'
       )
-      const [
-  limitStatus,
-  setLimitStatus,
-] = useState(null);
-
-const [
-  limitLoading,
-  setLimitLoading,
-] = useState(true);
-
-const [
-  limitError,
-  setLimitError,
-] = useState('');
-
-const limitReached =
-  Boolean(
-    limitStatus?.limitReached
-  );
-
-const loadLimitStatus =
-  useCallback(async () => {
-    setLimitLoading(true);
-    setLimitError('');
-
-    try {
-      const result =
-        await getEmployerInternshipLimitStatus();
-
-      setLimitStatus(result);
-
-      return result;
-    } catch (error) {
-      console.error(
-        'Unable to load internship limit:',
-        error
-      );
-
-      setLimitError(
-        error?.message ||
-          'Unable to load the employer internship limit.'
-      );
-
-      return null;
-    } finally {
-      setLimitLoading(false);
-    }
-  }, []);
-
-useEffect(() => {
-  void loadLimitStatus();
-}, [loadLimitStatus]);
-
       const internship =
         await createEmployerInternship(
           form,

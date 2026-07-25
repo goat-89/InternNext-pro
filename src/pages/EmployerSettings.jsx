@@ -20,8 +20,16 @@ import {
 import toast from 'react-hot-toast'
 
 import {
+  useNavigate,
+} from 'react-router-dom'
+
+import {
   DashboardShell,
 } from '../components/Layout'
+
+import {
+  requestAccountDeletion,
+} from '../lib/accountApi'
 
 import {
   employerNav,
@@ -307,8 +315,11 @@ function TextAreaField({
 }
 
 export default function EmployerSettings() {
+  const navigate = useNavigate()
+
   const {
     refreshProfile,
+    signOut,
   } = useAuth()
 
   const [form, setForm] = useState(emptyForm)
@@ -328,6 +339,14 @@ export default function EmployerSettings() {
   const [loadingAssets, setLoadingAssets] = useState(true)
   const [assetAction, setAssetAction] = useState('')
   const [assetError, setAssetError] = useState('')
+  const [
+    deletionConfirmation,
+    setDeletionConfirmation,
+  ] = useState('')
+  const [
+    deletingAccount,
+    setDeletingAccount,
+  ] = useState(false)
 
   useEffect(() => {
     let active = true
@@ -673,6 +692,50 @@ export default function EmployerSettings() {
       toast.error(message)
     } finally {
       setSaving(false)
+    }
+  }
+
+  async function handleRequestAccountDeletion() {
+    if (
+      deletionConfirmation !== 'DELETE' ||
+      deletingAccount
+    ) {
+      return
+    }
+
+    if (
+      !window.confirm(
+        'Delete this employer account? The company will be suspended and active internships will be closed.'
+      )
+    ) {
+      return
+    }
+
+    try {
+      setDeletingAccount(true)
+
+      await requestAccountDeletion()
+      await signOut()
+
+      toast.success(
+        'Account deleted.'
+      )
+
+      navigate('/account-deleted', {
+        replace: true,
+      })
+    } catch (deleteError) {
+      console.error(
+        'Unable to delete account:',
+        deleteError
+      )
+
+      toast.error(
+        deleteError?.message ||
+          'Unable to delete your account.'
+      )
+    } finally {
+      setDeletingAccount(false)
     }
   }
 
@@ -1226,6 +1289,67 @@ export default function EmployerSettings() {
             </div>
           </div>
         </form>
+
+        <section className="mt-6 rounded-3xl border border-red-200 bg-red-50 p-5 dark:border-red-900 dark:bg-red-950/30">
+          <div className="flex items-start gap-3">
+            <span className="rounded-2xl bg-white p-3 text-red-600 dark:bg-slate-950">
+              <Trash2 className="h-5 w-5" />
+            </span>
+
+            <div>
+              <h2 className="text-lg font-black text-red-900 dark:text-red-200">
+                Delete account
+              </h2>
+
+              <p className="mt-2 text-sm leading-6 text-red-800 dark:text-red-300">
+                This deactivates your employer account,
+                suspends your company, closes active
+                internships, and signs you out. Platform
+                records are retained for audit and
+                support.
+              </p>
+            </div>
+          </div>
+
+          <div className="mt-5 grid gap-4 md:grid-cols-[1fr_auto] md:items-end">
+            <label>
+              <span className="mb-2 block text-xs font-bold uppercase tracking-wide text-red-800 dark:text-red-300">
+                Type DELETE to confirm
+              </span>
+
+              <input
+                className="input border-red-200 bg-white dark:border-red-900 dark:bg-slate-950"
+                value={deletionConfirmation}
+                onChange={(event) =>
+                  setDeletionConfirmation(
+                    event.target.value
+                  )
+                }
+                autoComplete="off"
+              />
+            </label>
+
+            <button
+              type="button"
+              className="btn-secondary text-red-600"
+              disabled={
+                deletingAccount ||
+                deletionConfirmation !== 'DELETE'
+              }
+              onClick={handleRequestAccountDeletion}
+            >
+              {deletingAccount ? (
+                <LoaderCircle className="h-4 w-4 animate-spin" />
+              ) : (
+                <Trash2 className="h-4 w-4" />
+              )}
+
+              {deletingAccount
+                ? 'Deleting account...'
+                : 'Delete account'}
+            </button>
+          </div>
+        </section>
       </div>
     </DashboardShell>
   )

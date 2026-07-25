@@ -7,6 +7,7 @@ import {
 import {
   CalendarCheck2,
   CalendarDays,
+  CalendarPlus,
   Clock3,
   ExternalLink,
   Link2,
@@ -36,6 +37,27 @@ import {
 import {
   getMyApplications,
 } from '../lib/applicationsApi'
+
+import {
+  buildInterviewIcs,
+  formatInterviewInZone,
+  getBrowserTimeZone,
+  getIcsFileName,
+} from '../lib/interviewRules'
+
+function downloadIcs(fileName, content) {
+  const blob = new Blob([content], {
+    type: 'text/calendar;charset=utf-8',
+  })
+  const url = URL.createObjectURL(blob)
+  const anchor = document.createElement('a')
+  anchor.href = url
+  anchor.download = fileName
+  document.body.appendChild(anchor)
+  anchor.click()
+  document.body.removeChild(anchor)
+  URL.revokeObjectURL(url)
+}
 
 function normalizeRelation(value) {
   if (Array.isArray(value)) {
@@ -151,6 +173,52 @@ function InterviewCard({
       application.interview_mode
     )
 
+  const zoned = formatInterviewInZone(
+    application.interview_at,
+    application.interview_timezone
+  )
+
+  const viewerZone = getBrowserTimeZone()
+
+  const showViewerTime =
+    application.interview_timezone &&
+    application.interview_timezone !==
+      viewerZone
+
+  const viewerZoned = showViewerTime
+    ? formatInterviewInZone(
+        application.interview_at,
+        viewerZone
+      )
+    : null
+
+  function handleAddToCalendar() {
+    const title = `${
+      internship.title || 'Internship'
+    } interview`
+
+    const ics = buildInterviewIcs({
+      uid: `${application.id}@internnext`,
+      title,
+      description:
+        application.interview_notes ||
+        formatInterviewMode(
+          application.interview_mode
+        ),
+      location:
+        application.interview_mode === 'onsite'
+          ? application.interview_location || ''
+          : application.meeting_link || '',
+      startUtc: application.interview_at,
+      durationMinutes:
+        application.interview_duration_minutes ||
+        30,
+      url: application.meeting_link || '',
+    })
+
+    downloadIcs(getIcsFileName(title), ics)
+  }
+
   return (
     <article
       className={`card ${
@@ -213,9 +281,11 @@ function InterviewCard({
               </p>
 
               <p className="mt-1 font-bold">
-                {formatInterviewDate(
-                  application.interview_at
-                )}
+                {zoned.valid
+                  ? zoned.date
+                  : formatInterviewDate(
+                      application.interview_at
+                    )}
               </p>
             </div>
           </div>
@@ -231,10 +301,19 @@ function InterviewCard({
               </p>
 
               <p className="mt-1 font-bold">
-                {formatInterviewTime(
-                  application.interview_at
-                )}
+                {zoned.valid
+                  ? `${zoned.time} (${zoned.zoneLabel})`
+                  : formatInterviewTime(
+                      application.interview_at
+                    )}
               </p>
+
+              {viewerZoned?.valid && (
+                <p className="mt-1 text-xs text-slate-500">
+                  {viewerZoned.time} your time (
+                  {viewerZoned.zoneLabel})
+                </p>
+              )}
             </div>
           </div>
         </div>
@@ -285,6 +364,17 @@ function InterviewCard({
             {application.interview_notes}
           </p>
         </div>
+      )}
+
+      {!isPast && (
+        <button
+          type="button"
+          onClick={handleAddToCalendar}
+          className="btn-secondary mt-5 w-full sm:mr-3 sm:w-auto"
+        >
+          <CalendarPlus className="h-4 w-4" />
+          Add to calendar
+        </button>
       )}
 
       {!isPast &&

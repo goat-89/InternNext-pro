@@ -126,27 +126,10 @@ export async function approveInternship(
 
   await requireAdmin()
 
-  const now =
-    new Date().toISOString()
-
   const { data, error } = await supabase
-    .from('internships')
-    .update({
-      status: 'approved',
-      rejection_reason: null,
-      published_at: now,
-      updated_at: now,
+    .rpc('admin_approve_internship', {
+      p_internship_id: internshipId,
     })
-    .eq('id', internshipId)
-    .eq('status', 'pending')
-    .select(`
-      id,
-      title,
-      status,
-      published_at,
-      updated_at
-    `)
-    .maybeSingle()
 
   if (error) {
     throw error
@@ -184,24 +167,10 @@ export async function rejectInternship(
   await requireAdmin()
 
   const { data, error } = await supabase
-    .from('internships')
-    .update({
-      status: 'rejected',
-      rejection_reason: reason,
-      published_at: null,
-      updated_at:
-        new Date().toISOString(),
+    .rpc('admin_reject_internship', {
+      p_internship_id: internshipId,
+      p_rejection_reason: reason,
     })
-    .eq('id', internshipId)
-    .eq('status', 'pending')
-    .select(`
-      id,
-      title,
-      status,
-      rejection_reason,
-      updated_at
-    `)
-    .maybeSingle()
 
   if (error) {
     throw error

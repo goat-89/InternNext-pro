@@ -109,27 +109,10 @@ export async function approveCompany(
 
   await requireAdmin()
 
-  const now =
-    new Date().toISOString()
-
   const { data, error } = await supabase
-    .from('companies')
-    .update({
-      status: 'approved',
-      rejection_reason: null,
-      verified_at: now,
-      updated_at: now,
+    .rpc('admin_approve_company', {
+      p_company_id: companyId,
     })
-    .eq('id', companyId)
-    .eq('status', 'pending')
-    .select(`
-      id,
-      name,
-      status,
-      verified_at,
-      updated_at
-    `)
-    .maybeSingle()
 
   if (error) {
     throw error
@@ -167,24 +150,10 @@ export async function rejectCompany(
   await requireAdmin()
 
   const { data, error } = await supabase
-    .from('companies')
-    .update({
-      status: 'rejected',
-      rejection_reason: reason,
-      verified_at: null,
-      updated_at:
-        new Date().toISOString(),
+    .rpc('admin_reject_company', {
+      p_company_id: companyId,
+      p_rejection_reason: reason,
     })
-    .eq('id', companyId)
-    .eq('status', 'pending')
-    .select(`
-      id,
-      name,
-      status,
-      rejection_reason,
-      updated_at
-    `)
-    .maybeSingle()
 
   if (error) {
     throw error
@@ -211,26 +180,12 @@ export async function returnCompanyToPending(
   await requireAdmin()
 
   const { data, error } = await supabase
-    .from('companies')
-    .update({
-      status: 'pending',
-      rejection_reason: null,
-      verified_at: null,
-      updated_at:
-        new Date().toISOString(),
-    })
-    .eq('id', companyId)
-    .in('status', [
-      'approved',
-      'rejected',
-    ])
-    .select(`
-      id,
-      name,
-      status,
-      updated_at
-    `)
-    .maybeSingle()
+    .rpc(
+      'admin_return_company_to_pending',
+      {
+        p_company_id: companyId,
+      }
+    )
 
   if (error) {
     throw error

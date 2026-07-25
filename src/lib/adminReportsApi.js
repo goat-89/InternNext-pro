@@ -186,7 +186,6 @@ const groups = [
 overview?.application_statuses ?? [],
 ],
 
-```
 [
   'Internships',
   overview?.internship_statuses ?? [],
@@ -196,7 +195,6 @@ overview?.application_statuses ?? [],
   'Companies',
   overview?.company_statuses ?? [],
 ],
-```
 
 ];
 

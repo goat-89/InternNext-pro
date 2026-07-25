@@ -1,4 +1,9 @@
 import { supabase } from './supabase'
+import {
+  INTERVIEW_DURATIONS,
+  isScorecardRecommendation,
+  isValidTimeZone,
+} from './interviewRules'
 
 const employerApplicationStatuses = [
   'applied',
@@ -8,6 +13,8 @@ const employerApplicationStatuses = [
   'selected',
   'rejected',
 ]
+
+const RESUME_BUCKET = 'student-resumes'
 
 function normalizeRelation(value) {
   if (Array.isArray(value)) {
@@ -305,6 +312,73 @@ export async function updateEmployerApplicationStatus(
 
   return data
 }
+
+export async function createApplicantResumeSignedUrl(
+  applicationId,
+  expiresIn = 600
+) {
+  if (!applicationId) {
+    throw new Error(
+      'Application ID is required.'
+    )
+  }
+
+  const employerId =
+    await getCurrentEmployerId()
+
+  const { data, error } = await supabase
+    .from('applications')
+    .select(`
+      id,
+      resume_path,
+      internships!inner (
+        employer_id
+      )
+    `)
+    .eq('id', applicationId)
+    .eq(
+      'internships.employer_id',
+      employerId
+    )
+    .maybeSingle()
+
+  if (error) {
+    throw error
+  }
+
+  if (!data) {
+    throw new Error(
+      'Application not found or access denied.'
+    )
+  }
+
+  if (!data.resume_path) {
+    throw new Error(
+      'No resume is attached to this application.'
+    )
+  }
+
+  const safeExpiry =
+    Number.isFinite(Number(expiresIn))
+      ? Math.min(
+          Math.max(Number(expiresIn), 60),
+          3600
+        )
+      : 600
+
+  const response = await supabase.storage
+    .from(RESUME_BUCKET)
+    .createSignedUrl(
+      data.resume_path,
+      safeExpiry
+    )
+
+  if (response.error) {
+    throw response.error
+  }
+
+  return response.data?.signedUrl || null
+}
 function normalizeInterviewRelation(value) {
   if (Array.isArray(value)) {
     return value[0] || null
@@ -532,6 +606,20 @@ export async function scheduleApplicantInterview(
     )
   }
 
+  const interviewTimezone =
+    isValidTimeZone(values.timezone)
+      ? values.timezone
+      : 'UTC'
+
+  const durationRaw = Number(
+    values.durationMinutes
+  )
+
+  const interviewDuration =
+    INTERVIEW_DURATIONS.includes(durationRaw)
+      ? durationRaw
+      : 30
+
   const {
     data,
     error,
@@ -556,6 +644,12 @@ export async function scheduleApplicantInterview(
       interview_notes:
         interviewNotes,
 
+      interview_timezone:
+        interviewTimezone,
+
+      interview_duration_minutes:
+        interviewDuration,
+
       updated_at:
         new Date().toISOString(),
     })
@@ -574,6 +668,8 @@ export async function scheduleApplicantInterview(
       interview_location,
       meeting_link,
       interview_notes,
+      interview_timezone,
+      interview_duration_minutes,
       updated_at
     `)
     .maybeSingle()
@@ -667,6 +763,82 @@ export async function cancelApplicantInterview(
     throw new Error(
       'Interview could not be cancelled.'
     )
+  }
+
+  return data
+}
+
+// Employer records or updates the private interview scorecard for an
+// applicant. Applicants can never read this.
+export async function submitInterviewScorecard(
+  applicationId,
+  {
+    rating = 0,
+    recommendation = null,
+    strengths = '',
+    concerns = '',
+  } = {}
+) {
+  if (!applicationId) {
+    throw new Error(
+      'Application ID is required.'
+    )
+  }
+
+  if (
+    recommendation &&
+    !isScorecardRecommendation(recommendation)
+  ) {
+    throw new Error(
+      'Select a valid recommendation.'
+    )
+  }
+
+  const { data, error } = await supabase.rpc(
+    'set_interview_scorecard',
+    {
+      p_application_id: applicationId,
+      p_rating: Math.min(
+        Math.max(Number(rating) || 0, 0),
+        5
+      ),
+      p_recommendation:
+        recommendation || null,
+      p_strengths:
+        typeof strengths === 'string'
+          ? strengths
+          : '',
+      p_concerns:
+        typeof concerns === 'string'
+          ? concerns
+          : '',
+    }
+  )
+
+  if (error) {
+    throw error
+  }
+
+  return data
+}
+
+export async function getInterviewScorecard(
+  applicationId
+) {
+  if (!applicationId) {
+    return null
+  }
+
+  const { data, error } = await supabase
+    .from('interview_scorecards')
+    .select(
+      'application_id, rating, recommendation, strengths, concerns, updated_at'
+    )
+    .eq('application_id', applicationId)
+    .maybeSingle()
+
+  if (error) {
+    throw error
   }
 
   return data

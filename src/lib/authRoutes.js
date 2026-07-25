@@ -39,6 +39,10 @@ export function getPostAuthRoute(profile) {
     return '/account-suspended'
   }
 
+  if (profile.account_status === 'deleted') {
+    return '/account-deleted'
+  }
+
   if (
     !profile.onboarding_completed &&
     profile.role !== 'admin'

@@ -1,4 +1,9 @@
 import {
+  lazy,
+  Suspense,
+} from 'react'
+
+import {
   Navigate,
   Route,
   Routes,
@@ -9,70 +14,340 @@ import { PublicLayout } from './components/Layout'
 import GuestRoute from './components/auth/GuestRoute'
 import OnboardingRoute from './components/auth/OnboardingRoute'
 import ProtectedRoute from './components/ProtectedRoute'
+import AnalyticsConsentBanner from './components/AnalyticsConsentBanner'
+import InstallPrompt from './components/InstallPrompt'
 
-import {
-  Home,
-  About,
-  Services,
-  Blog,
-  Help,
-  Contact,
-  Legal,
-  NotFound,
-} from './pages/PublicPages'
-
-import {
-  Internships,
-  InternshipDetail,
-} from './pages/InternshipPages'
-
-import {
-  Pricing,
-  Checkout,
-  PaymentResult,
-} from './pages/PricingPages'
-
-import {
-  StudentDashboard,
-  StudentApplications,
-  Saved,
-  Billing,
-  AdminDashboard,
-  GenericDashboardPage,
-} from './pages/Dashboards'
-import EmployerDashboard from './pages/EmployerDashboard'
-import PostInternship from './pages/PostInternship'
-
-import StudentSignup from './pages/auth/StudentSignup'
-import EmployerSignup  from './pages/auth/EmployerSignup'
-import LoginPage from './pages/auth/LoginPage'
-import VerifyEmail from './pages/auth/VerifyEmail'
-import AuthCallback from './pages/auth/AuthCallback'
-import ForgotPassword from './pages/auth/ForgotPassword'
-import ResetPassword from './pages/auth/ResetPassword'
-import Unauthorized from './pages/auth/Unauthorized'
-import AccountSuspended from './pages/auth/AccountSuspended'
-
-import StudentOnboarding from './pages/onboarding/StudentOnboarding'
-import EmployerOnboarding from './pages/onboarding/EmployerOnboarding'
-import EmployerListings from './pages/EmployerListings'
-import Applicants from './pages/Applicants'
-import AdminInternships from './pages/AdminInternships'
-import AdminEmployers from './pages/AdminEmployers'
-import AdminStudents from './pages/AdminStudents'
-import EditInternship from './pages/EditInternship'
-import EmployerAnalytics from './pages/EmployerAnalytics'
-import Notifications from './pages/Notifications'
-import StudentInterviews from './pages/StudentInterviews'
-import StudentProfile from './pages/StudentProfile'
-import EmployerSettings from './pages/EmployerSettings'
-import AdminAuditLogs from './pages/AdminAuditLogs'
-import AdminReports from './pages/AdminReports';
-import AdminPlatformSettings from './pages/AdminPlatformSettings';
 import {
   PublicInternshipAccessGate,
 } from './components/PublicInternshipAccessGate';
 
+const Home = lazy(() =>
+  import('./pages/PublicPages').then(
+    (module) => ({
+      default: module.Home,
+    })
+  )
+)
+
+const About = lazy(() =>
+  import('./pages/PublicPages').then(
+    (module) => ({
+      default: module.About,
+    })
+  )
+)
+
+const Services = lazy(() =>
+  import('./pages/PublicPages').then(
+    (module) => ({
+      default: module.Services,
+    })
+  )
+)
+
+const Blog = lazy(() =>
+  import('./pages/ResourcePages').then(
+    (module) => ({
+      default: module.Resources,
+    })
+  )
+)
+
+const Help = lazy(() =>
+  import('./pages/ResourcePages').then(
+    (module) => ({
+      default: module.HelpCenter,
+    })
+  )
+)
+
+const Contact = lazy(() =>
+  import('./pages/PublicPages').then(
+    (module) => ({
+      default: module.Contact,
+    })
+  )
+)
+
+const Legal = lazy(() =>
+  import('./pages/LegalPages')
+)
+
+const NotFound = lazy(() =>
+  import('./pages/PublicPages').then(
+    (module) => ({
+      default: module.NotFound,
+    })
+  )
+)
+
+const Internships = lazy(() =>
+  import('./pages/InternshipPages').then(
+    (module) => ({
+      default: module.Internships,
+    })
+  )
+)
+
+const InternshipDetail = lazy(() =>
+  import('./pages/InternshipPages').then(
+    (module) => ({
+      default: module.InternshipDetail,
+    })
+  )
+)
+
+const Pricing = lazy(() =>
+  import('./pages/PricingPages').then(
+    (module) => ({
+      default: module.Pricing,
+    })
+  )
+)
+
+const Checkout = lazy(() =>
+  import('./pages/PricingPages').then(
+    (module) => ({
+      default: module.Checkout,
+    })
+  )
+)
+
+const PaymentResult = lazy(() =>
+  import('./pages/PricingPages').then(
+    (module) => ({
+      default: module.PaymentResult,
+    })
+  )
+)
+
+const EmployerAccessInvite = lazy(() =>
+  import('./pages/EmployerAccessInvite')
+)
+
+const StudentDashboard = lazy(() =>
+  import('./pages/Dashboards').then(
+    (module) => ({
+      default: module.StudentDashboard,
+    })
+  )
+)
+
+const StudentApplications = lazy(() =>
+  import('./pages/Dashboards').then(
+    (module) => ({
+      default: module.StudentApplications,
+    })
+  )
+)
+
+const Saved = lazy(() =>
+  import('./pages/Dashboards').then(
+    (module) => ({
+      default: module.Saved,
+    })
+  )
+)
+
+const Billing = lazy(() =>
+  import('./pages/Dashboards').then(
+    (module) => ({
+      default: module.Billing,
+    })
+  )
+)
+
+const StudentRecommendations = lazy(() =>
+  import('./pages/StudentRecommendations')
+)
+
+const ResumeBuilder = lazy(() =>
+  import('./pages/ResumeBuilder')
+)
+
+const AdminDashboard = lazy(() =>
+  import('./pages/Dashboards').then(
+    (module) => ({
+      default: module.AdminDashboard,
+    })
+  )
+)
+
+const EmployerDashboard = lazy(() =>
+  import('./pages/EmployerDashboard')
+)
+
+const EmployerPipeline = lazy(() =>
+  import('./pages/EmployerPipeline')
+)
+
+const EmployerBilling = lazy(() =>
+  import('./pages/EmployerBilling')
+)
+
+const EmployerSupport = lazy(() =>
+  import('./pages/EmployerSupport')
+)
+
+const EmployerVerification = lazy(() =>
+  import('./pages/EmployerVerification')
+)
+
+const PostInternship = lazy(() =>
+  import('./pages/PostInternship')
+)
+
+const StudentPasswordlessAuth = lazy(() =>
+  import('./pages/auth/StudentPasswordlessAuth')
+)
+
+const EmployerSignup = lazy(() =>
+  import('./pages/auth/EmployerSignup')
+)
+
+const PublicAuthRouter = lazy(() =>
+  import('./pages/auth/PublicAuthRouter')
+)
+
+const LoginPage = lazy(() =>
+  import('./pages/auth/LoginPage')
+)
+
+const AdminAccessPage = lazy(() =>
+  import('./pages/auth/AdminAccessPage')
+)
+
+const VerifyEmail = lazy(() =>
+  import('./pages/auth/VerifyEmail')
+)
+
+const AuthCallback = lazy(() =>
+  import('./pages/auth/AuthCallback')
+)
+
+const ForgotPassword = lazy(() =>
+  import('./pages/auth/ForgotPassword')
+)
+
+const ResetPassword = lazy(() =>
+  import('./pages/auth/ResetPassword')
+)
+
+const Unauthorized = lazy(() =>
+  import('./pages/auth/Unauthorized')
+)
+
+const AccountSuspended = lazy(() =>
+  import('./pages/auth/AccountSuspended')
+)
+
+const AccountDeleted = lazy(() =>
+  import('./pages/auth/AccountDeleted')
+)
+
+const StudentOnboarding = lazy(() =>
+  import('./pages/onboarding/StudentOnboarding')
+)
+
+const EmployerOnboarding = lazy(() =>
+  import('./pages/onboarding/EmployerOnboarding')
+)
+
+const EmployerListings = lazy(() =>
+  import('./pages/EmployerListings')
+)
+
+const Applicants = lazy(() =>
+  import('./pages/Applicants')
+)
+
+const AdminInternships = lazy(() =>
+  import('./pages/AdminInternships')
+)
+
+const AdminVerification = lazy(() =>
+  import('./pages/AdminVerification')
+)
+
+const AdminAnalytics = lazy(() =>
+  import('./pages/AdminAnalytics')
+)
+
+const AdminEmployers = lazy(() =>
+  import('./pages/AdminEmployers')
+)
+
+const AdminStudents = lazy(() =>
+  import('./pages/AdminStudents')
+)
+
+const EditInternship = lazy(() =>
+  import('./pages/EditInternship')
+)
+
+const EmployerAnalytics = lazy(() =>
+  import('./pages/EmployerAnalytics')
+)
+
+const Notifications = lazy(() =>
+  import('./pages/Notifications')
+)
+
+const NotificationSettings = lazy(() =>
+  import('./pages/NotificationSettings')
+)
+
+const StudentInterviews = lazy(() =>
+  import('./pages/StudentInterviews')
+)
+
+const StudentProfile = lazy(() =>
+  import('./pages/StudentProfile')
+)
+
+const EmployerSettings = lazy(() =>
+  import('./pages/EmployerSettings')
+)
+
+const AdminAuditLogs = lazy(() =>
+  import('./pages/AdminAuditLogs')
+)
+
+const AdminReports = lazy(() =>
+  import('./pages/AdminReports')
+)
+
+const AdminPlatformSettings = lazy(() =>
+  import('./pages/AdminPlatformSettings')
+)
+
+const AdminSupportTickets = lazy(() =>
+  import('./pages/AdminSupportTickets')
+)
+
+const AdminPayments = lazy(() =>
+  import('./pages/AdminPayments')
+)
+
+const AdminSubscriptions = lazy(() =>
+  import('./pages/AdminSubscriptions')
+)
+
+const AdminNotificationDelivery = lazy(() =>
+  import('./pages/AdminNotificationDelivery')
+)
+
+const AdminSystemHealth = lazy(() =>
+  import('./pages/AdminSystemHealth')
+)
+
+function RouteFallback() {
+  return (
+    <div className="grid min-h-screen place-items-center bg-slate-50 text-sm font-semibold text-slate-500 dark:bg-slate-950 dark:text-slate-300">
+      Loading...
+    </div>
+  )
+}
 
 function PublicPage({ children }) {
   return (
@@ -84,7 +359,10 @@ function PublicPage({ children }) {
 
 export default function App() {
   return (
-    <Routes>
+    <Suspense fallback={<RouteFallback />}>
+      <AnalyticsConsentBanner />
+      <InstallPrompt />
+      <Routes>
       {/* =====================================================
           PUBLIC WEBSITE
       ===================================================== */}
@@ -157,6 +435,15 @@ export default function App() {
       />
 
       <Route
+        path="/employer-access/:token"
+        element={
+          <PublicPage>
+            <EmployerAccessInvite />
+          </PublicPage>
+        }
+      />
+
+      <Route
         path="/blog"
         element={
           <PublicPage>
@@ -178,7 +465,7 @@ export default function App() {
         path="/privacy"
         element={
           <PublicPage>
-            <Legal type="Privacy Policy" />
+            <Legal documentKey="privacy" />
           </PublicPage>
         }
       />
@@ -187,7 +474,7 @@ export default function App() {
         path="/terms"
         element={
           <PublicPage>
-            <Legal type="Terms and Conditions" />
+            <Legal documentKey="terms" />
           </PublicPage>
         }
       />
@@ -196,7 +483,70 @@ export default function App() {
         path="/refund"
         element={
           <PublicPage>
-            <Legal type="Refund Policy" />
+            <Legal documentKey="refund" />
+          </PublicPage>
+        }
+      />
+
+      <Route
+        path="/cookies"
+        element={
+          <PublicPage>
+            <Legal documentKey="cookies" />
+          </PublicPage>
+        }
+      />
+
+      <Route
+        path="/employer-terms"
+        element={
+          <PublicPage>
+            <Legal documentKey="employer" />
+          </PublicPage>
+        }
+      />
+
+      <Route
+        path="/student-safety"
+        element={
+          <PublicPage>
+            <Legal documentKey="safety" />
+          </PublicPage>
+        }
+      />
+
+      <Route
+        path="/community-guidelines"
+        element={
+          <PublicPage>
+            <Legal documentKey="community" />
+          </PublicPage>
+        }
+      />
+
+      <Route
+        path="/data-deletion"
+        element={
+          <PublicPage>
+            <Legal documentKey="deletion" />
+          </PublicPage>
+        }
+      />
+
+      <Route
+        path="/grievance"
+        element={
+          <PublicPage>
+            <Legal documentKey="grievance" />
+          </PublicPage>
+        }
+      />
+
+      <Route
+        path="/acceptable-use"
+        element={
+          <PublicPage>
+            <Legal documentKey="acceptableUse" />
           </PublicPage>
         }
       />
@@ -208,11 +558,7 @@ export default function App() {
       <Route element={<GuestRoute />}>
         <Route
           path="/signup/student"
-          element={
-            <PublicPage>
-              <StudentSignup />
-            </PublicPage>
-          }
+          element={<StudentPasswordlessAuth initialMode="signup" />}
         />
 
         <Route
@@ -222,38 +568,22 @@ export default function App() {
   
         <Route
           path="/login"
-          element={
-            <PublicPage>
-              <LoginPage />
-            </PublicPage>
-          }
+          element={<PublicAuthRouter />}
         />
 
         <Route
           path="/login/student"
-          element={
-            <PublicPage>
-              <LoginPage expectedRole="student" />
-            </PublicPage>
-          }
+          element={<StudentPasswordlessAuth initialMode="login" />}
         />
 
         <Route
           path="/login/employer"
-          element={
-            <PublicPage>
-              <LoginPage expectedRole="employer" />
-            </PublicPage>
-          }
+          element={<LoginPage expectedRole="employer" />}
         />
 
         <Route
-          path="/login/admin"
-          element={
-            <PublicPage>
-              <LoginPage expectedRole="admin" />
-            </PublicPage>
-          }
+          path="/internal/access"
+          element={<AdminAccessPage />}
         />
 
         <Route
@@ -316,6 +646,11 @@ export default function App() {
       <Route
         path="/account-suspended"
         element={<AccountSuspended />}
+      />
+
+      <Route
+        path="/account-deleted"
+        element={<AccountDeleted />}
       />
 
       {/* =====================================================
@@ -381,17 +716,22 @@ export default function App() {
 
         <Route
           path="/student/recommendations"
-          element={
-            <GenericDashboardPage
-              role="student"
-              title="Recommended internships"
-            />
-          }
+          element={<StudentRecommendations />}
+        />
+
+        <Route
+          path="/student/resume"
+          element={<ResumeBuilder />}
         />
 
         <Route
           path="/student/notifications"
           element={<Notifications />}
+        />
+
+        <Route
+          path="/student/notification-settings"
+          element={<NotificationSettings />}
         />
 
         <Route
@@ -444,12 +784,7 @@ export default function App() {
 
         <Route
           path="/employer/pipeline"
-          element={
-            <GenericDashboardPage
-              role="employer"
-              title="Candidate pipeline"
-            />
-          }
+          element={<EmployerPipeline />}
         />
 
         <Route
@@ -459,17 +794,17 @@ export default function App() {
 
         <Route
           path="/employer/billing"
-          element={
-            <GenericDashboardPage
-              role="employer"
-              title="Subscription and billing"
-            />
-          }
+          element={<EmployerBilling />}
         />
 
         <Route
           path="/employer/notifications"
           element={<Notifications />}
+        />
+
+        <Route
+          path="/employer/notification-settings"
+          element={<NotificationSettings />}
         />
 
         <Route
@@ -484,12 +819,12 @@ export default function App() {
 
         <Route
           path="/employer/support"
-          element={
-            <GenericDashboardPage
-              role="employer"
-              title="Employer support"
-            />
-          }
+          element={<EmployerSupport />}
+        />
+
+        <Route
+          path="/employer/verification"
+          element={<EmployerVerification />}
         />
       </Route>
 
@@ -522,7 +857,12 @@ export default function App() {
         <Route
           path="/admin/employers"
           element={<AdminEmployers />}
-        />    
+        />
+
+        <Route
+          path="/admin/verification"
+          element={<AdminVerification />}
+        />
 
         <Route
           path="/admin/internships"
@@ -531,12 +871,17 @@ export default function App() {
 
         <Route
           path="/admin/payments"
-          element={
-            <GenericDashboardPage
-              role="admin"
-              title="Payments"
-            />
-          }
+          element={<AdminPayments />}
+        />
+
+        <Route
+          path="/admin/subscriptions"
+          element={<AdminSubscriptions />}
+        />
+
+        <Route
+          path="/admin/support"
+          element={<AdminSupportTickets />}
         />
 
         <Route
@@ -545,14 +890,34 @@ export default function App() {
         />
 
         <Route
+          path="/admin/analytics"
+          element={<AdminAnalytics />}
+        />
+
+        <Route
           path="/admin/notifications"
           element={<Notifications />}
         />
 
         <Route
+          path="/admin/notification-delivery"
+          element={<AdminNotificationDelivery />}
+        />
+
+        <Route
+          path="/admin/system-health"
+          element={<AdminSystemHealth />}
+        />
+
+        <Route
+          path="/admin/notification-settings"
+          element={<NotificationSettings />}
+        />
+
+        <Route
           path="/admin/settings"
           element={<AdminPlatformSettings />}
-        s/>
+        />
       </Route>
 
       {/* =====================================================
@@ -635,6 +1000,7 @@ export default function App() {
           </PublicPage>
         }
       />
-    </Routes>
+      </Routes>
+    </Suspense>
   )
 }

@@ -6,6 +6,13 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
+    "test": "vitest --exclude \"e2e/**\"",
+    "test:e2e": "playwright test",
+    "test:e2e:headed": "playwright test --headed",
+    "test:e2e:local": "cross-env E2E_LOCAL=1 playwright test",
+    "e2e:seed": "node e2e/support/runSeed.mjs",
+    "test:rls": "node scripts/rls-verify.mjs",
+    "test:rls:catalog": "node scripts/rls-verify.mjs --catalog-only",
     "preview": "vite preview"
   },
   "dependencies": {
@@ -23,9 +30,14 @@
     "zod": "^4.4.3"
   },
   "devDependencies": {
+    "@playwright/test": "^1.61.1",
     "autoprefixer": "latest",
+    "cross-env": "^10.1.0",
+    "pg": "^8.22.0",
     "postcss": "latest",
+    "supabase": "^2.108.0",
     "tailwindcss": "3.4.17",
-    "vite": "latest"
+    "vite": "latest",
+    "vitest": "latest"
   }
 }

@@ -5,6 +5,7 @@ CheckCircle2,
 FileText,
 Globe,
 LoaderCircle,
+Mail,
 RefreshCw,
 Save,
 Settings,
@@ -31,6 +32,11 @@ getDefaultAdminPlatformSettings,
 updateAdminPlatformSettings,
 } from '../lib/platformSettingsApi';
 
+import {
+getAdminNotificationProviderSettings,
+updateAdminEmailProviderSetting,
+} from '../lib/notificationProviderSettingsApi';
+
 const EDITABLE_FIELDS = [
 'platform_name',
 'support_email',
@@ -44,6 +50,16 @@ const EDITABLE_FIELDS = [
 'default_report_days',
 'max_active_internships_per_employer',
 ];
+
+const DEFAULT_EMAIL_PROVIDER = {
+channel: 'email',
+provider: 'resend',
+is_enabled: false,
+from_email: '',
+from_name: 'InternNext Pro',
+reply_to_email: '',
+updated_at: null,
+};
 
 function formatDateTime(value) {
 if (!value) {
@@ -78,6 +94,33 @@ const patch = {};
 for (
 const field of
 EDITABLE_FIELDS
+) {
+if (
+original?.[field] !==
+current?.[field]
+) {
+patch[field] =
+current[field];
+}
+}
+
+return patch;
+}
+
+function buildEmailProviderPatch(
+original,
+current
+) {
+const patch = {};
+
+for (
+const field of [
+'provider',
+'is_enabled',
+'from_email',
+'from_name',
+'reply_to_email',
+]
 ) {
 if (
 original?.[field] !==
@@ -238,6 +281,20 @@ getDefaultAdminPlatformSettings()
 );
 
 const [
+savedEmailProvider,
+setSavedEmailProvider,
+] = useState(
+DEFAULT_EMAIL_PROVIDER
+);
+
+const [
+emailProvider,
+setEmailProvider,
+] = useState(
+DEFAULT_EMAIL_PROVIDER
+);
+
+const [
 loading,
 setLoading,
 ] = useState(true);
@@ -272,14 +329,27 @@ setLoading(true);
     setError('');
 
     try {
-      const settings =
-        await getAdminPlatformSettings();
+      const [
+        settings,
+        providerSettings,
+      ] = await Promise.all([
+        getAdminPlatformSettings(),
+        getAdminNotificationProviderSettings(),
+      ]);
 
       setSavedSettings(
         settings
       );
 
       setForm(settings);
+
+      setSavedEmailProvider(
+        providerSettings.email
+      );
+
+      setEmailProvider(
+        providerSettings.email
+      );
     } catch (
       loadError
     ) {
@@ -320,9 +390,27 @@ form,
 ]
 );
 
+const emailProviderPatch =
+useMemo(
+() =>
+buildEmailProviderPatch(
+savedEmailProvider,
+emailProvider
+),
+[
+savedEmailProvider,
+emailProvider,
+]
+);
+
 const hasChanges =
 Object.keys(patch).length >
 0;
+
+const hasEmailProviderChanges =
+Object.keys(
+emailProviderPatch
+).length > 0;
 
 function handleTextChange(
 event
@@ -362,6 +450,33 @@ setForm(
 );
 }
 
+function handleEmailProviderTextChange(
+event
+) {
+const {
+name,
+value,
+} = event.target;
+
+setEmailProvider(
+(current) => ({
+...current,
+[name]: value,
+})
+);
+}
+
+function handleEmailProviderToggle(
+checked
+) {
+setEmailProvider(
+(current) => ({
+...current,
+is_enabled: checked,
+})
+);
+}
+
 function resetChanges() {
 setForm(savedSettings);
 
@@ -371,6 +486,61 @@ toast.success(
 );
 
 
+}
+
+function resetEmailProviderChanges() {
+setEmailProvider(
+savedEmailProvider
+);
+
+toast.success(
+'Email provider changes were reset.'
+);
+}
+
+async function handleEmailProviderSave() {
+if (!hasEmailProviderChanges) {
+toast(
+'No email provider changes to save.'
+);
+
+return;
+}
+
+try {
+setSaving(true);
+
+const updated =
+await updateAdminEmailProviderSetting(
+emailProvider
+);
+
+setSavedEmailProvider(
+updated
+);
+
+setEmailProvider(
+updated
+);
+
+toast.success(
+'Email provider settings saved.'
+);
+} catch (
+saveError
+) {
+console.error(
+'Unable to save email provider settings:',
+saveError
+);
+
+toast.error(
+saveError?.message ||
+'Unable to save email provider settings.'
+);
+} finally {
+setSaving(false);
+}
 }
 
 async function handleSubmit(
@@ -769,6 +939,141 @@ className="space-y-6"
                   )
                 }
               />
+            </SectionCard>
+
+            <SectionCard
+              icon={Mail}
+              title="Notification email"
+              description="Configure safe sender details for queued email notifications."
+            >
+              <ToggleField
+                label="Enable email delivery"
+                description="Allows the notification worker to send queued email jobs when the email provider environment variables are configured."
+                checked={
+                  emailProvider.is_enabled
+                }
+                onChange={
+                  handleEmailProviderToggle
+                }
+              />
+
+              <label className="block">
+                <span className="mb-2 block text-sm font-bold">
+                  Email provider
+                </span>
+
+                <select
+                  className="input"
+                  name="provider"
+                  value={
+                    emailProvider.provider
+                  }
+                  onChange={
+                    handleEmailProviderTextChange
+                  }
+                >
+                  <option value="resend">
+                    Resend
+                  </option>
+                </select>
+              </label>
+
+              <div className="grid gap-5 md:grid-cols-2">
+                <TextField
+                  label="From email"
+                  name="from_email"
+                  value={
+                    emailProvider.from_email
+                  }
+                  onChange={
+                    handleEmailProviderTextChange
+                  }
+                  type="email"
+                  placeholder="notifications@example.com"
+                  helperText="Sender address verified in the email provider account."
+                />
+
+                <TextField
+                  label="From name"
+                  name="from_name"
+                  value={
+                    emailProvider.from_name
+                  }
+                  onChange={
+                    handleEmailProviderTextChange
+                  }
+                  placeholder="InternNext Pro"
+                />
+
+                <TextField
+                  label="Reply-to email"
+                  name="reply_to_email"
+                  value={
+                    emailProvider.reply_to_email
+                  }
+                  onChange={
+                    handleEmailProviderTextChange
+                  }
+                  type="email"
+                  placeholder="support@example.com"
+                  helperText="Optional. Leave blank to use provider defaults."
+                />
+
+                <div className="rounded-2xl border border-slate-200 p-4 text-sm leading-6 text-slate-600 dark:border-slate-800 dark:text-slate-300">
+                  <p className="font-black text-slate-900 dark:text-white">
+                    Secret key storage
+                  </p>
+
+                  <p className="mt-1">
+                    API keys are read only by the Edge Function from environment variables and are never stored here.
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex flex-col gap-2 sm:flex-row sm:justify-end">
+                <button
+                  type="button"
+                  onClick={
+                    resetEmailProviderChanges
+                  }
+                  disabled={
+                    !hasEmailProviderChanges ||
+                    saving
+                  }
+                  className="inline-flex items-center justify-center gap-2 rounded-2xl border border-slate-300 px-4 py-3 text-sm font-black transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50 dark:border-slate-700 dark:hover:bg-slate-800"
+                >
+                  <RefreshCw
+                    size={17}
+                  />
+
+                  Reset email
+                </button>
+
+                <button
+                  type="button"
+                  onClick={
+                    handleEmailProviderSave
+                  }
+                  disabled={
+                    !hasEmailProviderChanges ||
+                    saving
+                  }
+                  className="inline-flex items-center justify-center gap-2 rounded-2xl bg-brand-600 px-5 py-3 text-sm font-black text-white transition hover:bg-brand-700 disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  {saving ? (
+                    <LoaderCircle
+                      className="animate-spin"
+                      size={17}
+                    />
+                  ) : (
+                    <Save
+                      size={17}
+                    />
+                  )}
+
+                  Save email
+                </button>
+              </div>
             </SectionCard>
 
             <SectionCard

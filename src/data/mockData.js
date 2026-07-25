@@ -17,7 +17,6 @@ export const internships = Array.from({length:36},(_,i)=>{
 })
 export const applications = internships.slice(0,9).map((x,i)=>({id:i+1,internshipId:x.id,title:x.title,company:x.company,status:['Applied','Under Review','Shortlisted','Interview Scheduled','Selected','Rejected'][i%6],date:`2026-06-${String(2+i).padStart(2,'0')}`}))
 export const notifications = Array.from({length:10},(_,i)=>({id:i+1,title:['Application update','New matching internship','Interview reminder','Profile suggestion'][i%4],body:`A useful update is available for your InternNext account.`,time:`${i+1}h ago`,read:i>3}))
-export const payments = [{id:'INV-2026-1042',plan:'Career Pro',amount:1499,status:'Paid',date:'2026-06-05'},{id:'INV-2026-0918',plan:'Resume Review',amount:499,status:'Paid',date:'2026-05-11'}]
 export const testimonials = [
   ['Aarav Shah','Student','InternNext helped me move from applications to a PPO in four months.'],['Diya Mehta','Student','The recommendation score made my search much more focused.'],
   ['Rohan Kulkarni','Recruiter','We shortlisted strong candidates in half the usual time.'],['Sara Khan','Student','The resume review improved both clarity and ATS performance.'],['Nikhil Rao','Founder','The employer analytics make every listing measurable.']

@@ -37,10 +37,17 @@ import {
 
 import {
   cancelApplicantInterview,
+  createApplicantResumeSignedUrl,
   getEmployerApplicants,
   scheduleApplicantInterview,
   updateEmployerApplicationStatus,
 } from '../lib/employerApplicantsApi'
+
+import {
+  COMMON_TIMEZONES,
+  INTERVIEW_DURATIONS,
+  getBrowserTimeZone,
+} from '../lib/interviewRules'
 
 const employerNav = [
   [
@@ -101,6 +108,8 @@ const emptyInterviewForm = {
   meetingLink: '',
   interviewLocation: '',
   interviewNotes: '',
+  timezone: getBrowserTimeZone(),
+  durationMinutes: 30,
 }
 
 function formatStatus(status) {
@@ -243,6 +252,11 @@ export default function Applicants() {
   const [
     cancellingInterviewId,
     setCancellingInterviewId,
+  ] = useState(null)
+
+  const [
+    openingResumeId,
+    setOpeningResumeId,
   ] = useState(null)
 
   async function loadApplicants() {
@@ -406,6 +420,14 @@ export default function Applicants() {
 
       interviewNotes:
         application.interview_notes || '',
+
+      timezone:
+        application.interview_timezone ||
+        getBrowserTimeZone(),
+
+      durationMinutes:
+        application.interview_duration_minutes ||
+        30,
     })
   }
 
@@ -544,6 +566,46 @@ export default function Applicants() {
     }
   }
 
+  async function handleOpenResume(
+    application
+  ) {
+    try {
+      setOpeningResumeId(
+        application.id
+      )
+
+      const signedUrl =
+        await createApplicantResumeSignedUrl(
+          application.id,
+          600
+        )
+
+      if (!signedUrl) {
+        throw new Error(
+          'Unable to open this resume.'
+        )
+      }
+
+      window.open(
+        signedUrl,
+        '_blank',
+        'noopener,noreferrer'
+      )
+    } catch (resumeError) {
+      console.error(
+        'Unable to open applicant resume:',
+        resumeError
+      )
+
+      toast.error(
+        resumeError?.message ||
+          'Unable to open applicant resume.'
+      )
+    } finally {
+      setOpeningResumeId(null)
+    }
+  }
+
   if (loading) {
     return (
       <DashboardShell
@@ -654,6 +716,10 @@ export default function Applicants() {
                 application.status ===
                   'interview_scheduled' &&
                 application.interview_at
+
+              const openingResume =
+                openingResumeId ===
+                application.id
 
               const canScheduleInterview =
                 interviewEligibleStatuses.includes(
@@ -957,6 +1023,34 @@ export default function Applicants() {
                       </a>
                     )}
 
+                    {student.resume_path && (
+                      <button
+                        type="button"
+                        className="btn-secondary"
+                        disabled={openingResume}
+                        onClick={() =>
+                          handleOpenResume(
+                            application
+                          )
+                        }
+                      >
+                        {openingResume ? (
+                          <>
+                            <LoaderCircle
+                              className="animate-spin"
+                              size={17}
+                            />
+                            Opening...
+                          </>
+                        ) : (
+                          <>
+                            <FileText size={17} />
+                            Open resume
+                          </>
+                        )}
+                      </button>
+                    )}
+
                     {canScheduleInterview &&
                       !interviewScheduled && (
                         <button
@@ -1082,6 +1176,64 @@ export default function Applicants() {
                   <option value="onsite">
                     On-site
                   </option>
+                </select>
+              </label>
+
+              <label>
+                <span className="text-sm font-semibold">
+                  Time zone
+                </span>
+
+                <select
+                  className="input mt-2"
+                  value={interviewForm.timezone}
+                  onChange={(event) =>
+                    updateInterviewField(
+                      'timezone',
+                      event.target.value
+                    )
+                  }
+                >
+                  {[
+                    ...new Set([
+                      getBrowserTimeZone(),
+                      ...COMMON_TIMEZONES,
+                    ]),
+                  ].map((zone) => (
+                    <option key={zone} value={zone}>
+                      {zone}
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              <label>
+                <span className="text-sm font-semibold">
+                  Duration
+                </span>
+
+                <select
+                  className="input mt-2"
+                  value={
+                    interviewForm.durationMinutes
+                  }
+                  onChange={(event) =>
+                    updateInterviewField(
+                      'durationMinutes',
+                      Number(event.target.value)
+                    )
+                  }
+                >
+                  {INTERVIEW_DURATIONS.map(
+                    (minutes) => (
+                      <option
+                        key={minutes}
+                        value={minutes}
+                      >
+                        {minutes} minutes
+                      </option>
+                    )
+                  )}
                 </select>
               </label>
 

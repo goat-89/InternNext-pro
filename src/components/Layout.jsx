@@ -1,5 +1,4 @@
 import {
-  BriefcaseBusiness,
   Menu,
   Moon,
   Sun,
@@ -18,6 +17,7 @@ import { useAuth } from '../context/AuthContext'
 
 import LogoutButton from './LogoutButton'
 import NotificationBell from './NotificationBell'
+import BrandLogo from './BrandLogo'
 
 const publicNavigation = [
   ['Home', '/'],
@@ -63,17 +63,17 @@ export function Navbar() {
     getDashboardPath(profile?.role)
 
   return (
-    <header className="sticky top-0 z-50 border-b bg-white/90 backdrop-blur dark:bg-slate-950/90">
+    <header className="surface-glass sticky top-0 z-50 border-b">
       <div className="container-app flex items-center justify-between py-3">
         <Link
           to="/"
-          className="flex items-center gap-2 text-xl font-black"
+          className="flex items-center gap-2.5 text-xl font-black"
         >
-          <span className="rounded-xl bg-brand-600 p-2 text-white">
-            <BriefcaseBusiness size={20} />
-          </span>
+          <BrandLogo className="h-10 w-10 rounded-xl shadow-glow" />
 
-          InternNext
+          <span className="text-gradient">
+            InternNext
+          </span>
         </Link>
 
         <nav className="hidden items-center gap-6 lg:flex">
@@ -238,6 +238,38 @@ export function Navbar() {
 }
 
 export function Footer() {
+  const footerGroups = [
+    [
+      'Platform',
+      [
+        ['Internships', '/internships'],
+        ['Pricing', '/pricing'],
+        ['Employer access', '/signup/employer'],
+        ['Help center', '/help'],
+      ],
+    ],
+    [
+      'Company',
+      [
+        ['About', '/about'],
+        ['Contact', '/contact'],
+        ['Resources', '/blog'],
+        ['Student safety', '/student-safety'],
+      ],
+    ],
+    [
+      'Legal',
+      [
+        ['Privacy', '/privacy'],
+        ['Terms', '/terms'],
+        ['Cookies', '/cookies'],
+        ['Refunds', '/refund'],
+        ['Data deletion', '/data-deletion'],
+        ['Grievance', '/grievance'],
+      ],
+    ],
+  ]
+
   return (
     <footer className="border-t bg-white py-12 dark:bg-slate-950">
       <div className="container-app grid gap-8 md:grid-cols-4">
@@ -252,30 +284,21 @@ export function Footer() {
           </p>
         </div>
 
-        {[
-          [
-            'Platform',
-            ['Internships', 'Pricing', 'Employers'],
-          ],
-          [
-            'Company',
-            ['About', 'Contact', 'Blog'],
-          ],
-          [
-            'Legal',
-            ['Privacy', 'Terms', 'Refund Policy'],
-          ],
-        ].map(([heading, items]) => (
+        {footerGroups.map(([heading, items]) => (
           <div key={heading}>
             <h4 className="font-bold">
               {heading}
             </h4>
 
             <div className="mt-3 space-y-2 text-sm text-slate-500">
-              {items.map((item) => (
-                <p key={item}>
-                  {item}
-                </p>
+              {items.map(([label, path]) => (
+                <Link
+                  key={path}
+                  to={path}
+                  className="block hover:text-brand-600"
+                >
+                  {label}
+                </Link>
               ))}
             </div>
           </div>
@@ -283,7 +306,7 @@ export function Footer() {
       </div>
 
       <div className="container-app mt-10 border-t pt-6 text-sm text-slate-500">
-        © 2026 InternNext Technologies. Built for ambitious
+        &copy; 2026 InternNext Technologies. Built for ambitious
         students and modern teams.
       </div>
     </footer>
@@ -322,14 +345,16 @@ export function DashboardShell({
   return (
     <div className="min-h-screen bg-slate-50 dark:bg-slate-950">
       <div className="flex">
-        <aside className="fixed inset-y-0 left-0 hidden w-72 border-r bg-white p-5 lg:block dark:bg-slate-900">
+        <aside className="fixed inset-y-0 left-0 hidden w-72 border-r border-slate-200/70 bg-white/80 p-5 backdrop-blur-xl lg:block dark:border-slate-800/70 dark:bg-slate-900/80">
           <Link
             to="/"
-            className="flex items-center gap-2 text-xl font-black"
+            className="flex items-center gap-2.5 text-xl font-black"
           >
-            <BriefcaseBusiness className="text-brand-600" />
+            <BrandLogo className="h-10 w-10 rounded-xl shadow-glow" />
 
-            InternNext
+            <span className="text-gradient">
+              InternNext
+            </span>
           </Link>
 
           <div className="mt-8 space-y-1">
@@ -339,10 +364,10 @@ export function DashboardShell({
                   key={path}
                   to={path}
                   className={({ isActive }) =>
-                    `flex items-center gap-3 rounded-2xl px-4 py-3 text-sm font-semibold ${
+                    `flex items-center gap-3 rounded-xl px-4 py-3 text-sm font-bold transition ${
                       isActive
-                        ? 'bg-brand-600 text-white'
-                        : 'hover:bg-slate-100 dark:hover:bg-slate-800'
+                        ? 'bg-brand-gradient text-white shadow-glow'
+                        : 'text-slate-600 hover:bg-brand-50 hover:text-brand-700 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white'
                     }`
                   }
                 >
@@ -357,9 +382,9 @@ export function DashboardShell({
         </aside>
 
         <div className="min-w-0 flex-1 lg:ml-72">
-          <header className="sticky top-0 z-30 flex items-center justify-between border-b bg-white/90 px-4 py-4 backdrop-blur sm:px-8 dark:bg-slate-900/90">
+          <header className="surface-glass sticky top-0 z-30 flex items-center justify-between border-b px-4 py-4 sm:px-8">
             <div>
-              <p className="text-xs font-bold uppercase tracking-wider text-brand-600">
+              <p className="text-xs font-black uppercase tracking-wider text-gradient">
                 {role} workspace
               </p>
 

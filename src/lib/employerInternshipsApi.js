@@ -1537,14 +1537,50 @@ maximumActive:
   ),
 
 remaining:
-  Number(
-    data?.remaining ?? 0
-  ),
+  data?.remaining === null
+    ? null
+    : Number(
+        data?.remaining ?? 0
+      ),
 
 limitReached:
   Boolean(
     data?.limit_reached
   ),
+
+monthlyPostsUsed:
+  Number(
+    data?.monthly_posts_used ?? 0
+  ),
+
+monthlyPostsLimit:
+  data?.monthly_posts_limit ===
+  null
+    ? null
+    : Number(
+        data?.monthly_posts_limit ??
+          0
+      ),
+
+monthlyPostsRemaining:
+  data?.monthly_posts_remaining ===
+  null
+    ? null
+    : Number(
+        data?.monthly_posts_remaining ??
+          0
+      ),
+
+monthlyPostsLimitReached:
+  Boolean(
+    data?.monthly_posts_limit_reached
+  ),
+
+subscription:
+  data?.subscription ?? null,
+
+entitlements:
+  data?.entitlements ?? {},
 
 
 };
@@ -1556,6 +1592,12 @@ await getEmployerInternshipLimitStatus();
 if (limitStatus.limitReached) {
 throw new Error(
 'You have reached the maximum number of active internships. Close an active internship or contact support before submitting another one.'
+);
+}
+
+if (limitStatus.monthlyPostsLimitReached) {
+throw new Error(
+'You have reached your monthly internship posting limit for the current plan. Upgrade your plan or wait for the next billing period.'
 );
 }
 

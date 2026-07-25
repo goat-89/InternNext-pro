@@ -1,10 +1,8 @@
 import { BriefcaseBusiness, Bookmark, FileText, CalendarDays, CreditCard, Settings, Users, Building2, BarChart3, LayoutDashboard, Headphones, BadgeIndianRupee, CheckCircle2 } from 'lucide-react'
-import { ResponsiveContainer, AreaChart, Area, XAxis, Tooltip, CartesianGrid, BarChart, Bar } from 'recharts'
 import { DashboardShell } from '../components/Layout'
 import { StatCard, EmptyState } from '../components/UI'
 import InternshipCard from '../components/InternshipCard'
 import { useApp } from '../context/AppContext'
-import { internships, chartData, payments } from '../data/mockData'
 import {
   useEffect,
   useState,
@@ -16,9 +14,13 @@ import {
 } from 'react-router-dom'
 
 import {
+  deleteWithdrawnApplication,
   getMyApplications,
   withdrawApplication,
 } from '../lib/applicationsApi'
+import {
+  getApplicationTimeline,
+} from '../lib/applicationTimelineApi'
 import {
   getSavedInternships,
 } from '../lib/savedInternshipsApi'
@@ -33,8 +35,14 @@ import {
 import {
   getAdminDashboardData,
 } from '../lib/adminDashboardApi'
+import {
+  usePlatformSettings,
+} from '../context/PlatformSettingsContext'
+import {
+  formatPaymentAmount,
+  getMyPaymentOrders,
+} from '../lib/paymentsApi'
 
-const chart=<div className="card h-80"><h3 className="mb-5 font-black">Activity trend</h3><ResponsiveContainer width="100%" height="85%"><AreaChart data={chartData}><defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="5%" stopColor="#6366f1" stopOpacity={.35}/><stop offset="95%" stopColor="#6366f1" stopOpacity={0}/></linearGradient></defs><CartesianGrid strokeDasharray="3 3" vertical={false}/><XAxis dataKey="month"/><Tooltip/><Area type="monotone" dataKey="applications" stroke="#6366f1" fill="url(#g)"/></AreaChart></ResponsiveContainer></div>
 const studentNav=[['Overview','/student/dashboard',LayoutDashboard],
 ['Internships','/internships',BriefcaseBusiness],
 ['Applications','/student/applications',FileText],
@@ -624,8 +632,185 @@ function canWithdrawApplication(status) {
     'shortlisted',
   ].includes(status)
 }
+const TIMELINE_TONE_DOTS = {
+  brand: 'bg-brand-500',
+  blue: 'bg-blue-500',
+  violet: 'bg-violet-500',
+  amber: 'bg-amber-500',
+  emerald: 'bg-emerald-500',
+  rose: 'bg-rose-500',
+  slate: 'bg-slate-400',
+}
+
+function formatTimelineDate(value) {
+  if (!value) {
+    return ''
+  }
+
+  const date = new Date(value)
+
+  if (Number.isNaN(date.getTime())) {
+    return String(value)
+  }
+
+  return new Intl.DateTimeFormat('en-IN', {
+    dateStyle: 'medium',
+    timeStyle: 'short',
+  }).format(date)
+}
+
+function ApplicationTimelineModal({
+  application,
+  onClose,
+}) {
+  const [entries, setEntries] = useState([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+
+  useEffect(() => {
+    let active = true
+
+    async function loadTimeline() {
+      try {
+        setLoading(true)
+        setError('')
+
+        const timeline =
+          await getApplicationTimeline(
+            application.id
+          )
+
+        if (active) {
+          setEntries(timeline)
+        }
+      } catch (loadError) {
+        console.error(
+          'Unable to load application timeline:',
+          loadError
+        )
+
+        if (active) {
+          setError(
+            loadError?.message ||
+              'Unable to load the timeline.'
+          )
+        }
+      } finally {
+        if (active) {
+          setLoading(false)
+        }
+      }
+    }
+
+    loadTimeline()
+
+    return () => {
+      active = false
+    }
+  }, [application.id])
+
+  const internship = Array.isArray(
+    application.internships
+  )
+    ? application.internships[0] || {}
+    : application.internships || {}
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+      <div
+        className="absolute inset-0 bg-slate-900/40 backdrop-blur-sm"
+        onClick={onClose}
+        aria-hidden="true"
+      />
+
+      <div className="relative w-full max-w-md rounded-3xl border bg-white p-6 shadow-2xl dark:bg-slate-900">
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <h2 className="text-lg font-black">
+              Application timeline
+            </h2>
+            <p className="mt-1 text-sm text-slate-500">
+              {internship.title ||
+                'Your application'}
+            </p>
+          </div>
+
+          <button
+            type="button"
+            aria-label="Close"
+            className="rounded-xl px-2 py-1 text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"
+            onClick={onClose}
+          >
+            ✕
+          </button>
+        </div>
+
+        <div className="mt-5">
+          {loading && (
+            <p className="text-sm text-slate-500">
+              Loading timeline…
+            </p>
+          )}
+
+          {!loading && error && (
+            <p className="text-sm text-rose-600">
+              {error}
+            </p>
+          )}
+
+          {!loading &&
+            !error &&
+            entries.length === 0 && (
+              <p className="text-sm text-slate-500">
+                No timeline events yet.
+              </p>
+            )}
+
+          {!loading &&
+            !error &&
+            entries.length > 0 && (
+              <ol className="relative space-y-5 border-l border-slate-200 pl-6 dark:border-slate-700">
+                {entries.map((entry) => (
+                  <li key={entry.id}>
+                    <span
+                      className={`absolute -left-[7px] mt-1 h-3.5 w-3.5 rounded-full ring-4 ring-white dark:ring-slate-900 ${
+                        TIMELINE_TONE_DOTS[
+                          entry.tone
+                        ] ||
+                        TIMELINE_TONE_DOTS.slate
+                      }`}
+                    />
+
+                    <p className="font-bold">
+                      {entry.title}
+                    </p>
+
+                    <p className="mt-0.5 text-xs text-slate-500">
+                      {formatTimelineDate(
+                        entry.at
+                      )}
+                    </p>
+                  </li>
+                ))}
+              </ol>
+            )}
+        </div>
+
+        <p className="mt-6 text-xs leading-5 text-slate-400">
+          This timeline shows your application's
+          status history. Employer internal notes are
+          never shown here.
+        </p>
+      </div>
+    </div>
+  )
+}
+
 export function StudentApplications() {
   const navigate = useNavigate()
+  const {
+    applicationWithdrawalEnabled,
+  } = usePlatformSettings()
   const [applications, setApplications] =
     useState([])
 
@@ -638,6 +823,16 @@ export function StudentApplications() {
   const [
     withdrawingApplicationId,
     setWithdrawingApplicationId,
+  ] = useState(null)
+
+  const [
+    deletingApplicationId,
+    setDeletingApplicationId,
+  ] = useState(null)
+
+  const [
+    timelineApplication,
+    setTimelineApplication,
   ] = useState(null)
 
   useEffect(() => {
@@ -732,6 +927,51 @@ export function StudentApplications() {
       setWithdrawingApplicationId(
         null
       )
+    }
+  }
+
+  async function handleDeleteWithdrawn(
+    application
+  ) {
+    const confirmed = window.confirm(
+      'Delete this withdrawn application?'
+    )
+
+    if (!confirmed) {
+      return
+    }
+
+    try {
+      setDeletingApplicationId(
+        application.id
+      )
+
+      await deleteWithdrawnApplication(
+        application.id
+      )
+
+      setApplications((current) =>
+        current.filter(
+          (record) =>
+            record.id !== application.id
+        )
+      )
+
+      toast.success(
+        'Withdrawn application deleted.'
+      )
+    } catch (deleteError) {
+      console.error(
+        'Unable to delete application:',
+        deleteError
+      )
+
+      toast.error(
+        deleteError?.message ||
+          'Unable to delete application.'
+      )
+    } finally {
+      setDeletingApplicationId(null)
     }
   }
 
@@ -834,6 +1074,10 @@ const company = Array.isArray(
                     withdrawingApplicationId ===
                     application.id
 
+                  const deleting =
+                    deletingApplicationId ===
+                    application.id
+
                   return (
                     <tr
                       className="border-t"
@@ -909,9 +1153,22 @@ const company = Array.isArray(
 </button>
                           )}
 
+                          <button
+                            type="button"
+                            className="btn-secondary"
+                            onClick={() =>
+                              setTimelineApplication(
+                                application
+                              )
+                            }
+                          >
+                            Timeline
+                          </button>
+
                           {canWithdrawApplication(
                             application.status
-                          ) && (
+                          ) &&
+                            applicationWithdrawalEnabled && (
                             <button
                               type="button"
                               className="btn-secondary"
@@ -927,6 +1184,33 @@ const company = Array.isArray(
                                 : 'Withdraw'}
                             </button>
                           )}
+
+                          {canWithdrawApplication(
+                            application.status
+                          ) &&
+                            !applicationWithdrawalEnabled && (
+                              <span className="text-sm font-semibold text-amber-600">
+                                Withdrawals disabled
+                              </span>
+                            )}
+
+                          {application.status ===
+                            'withdrawn' && (
+                            <button
+                              type="button"
+                              className="btn-secondary text-red-600"
+                              disabled={deleting}
+                              onClick={() =>
+                                handleDeleteWithdrawn(
+                                  application
+                                )
+                              }
+                            >
+                              {deleting
+                                ? 'Deleting...'
+                                : 'Delete'}
+                            </button>
+                          )}
                         </div>
                       </td>
                     </tr>
@@ -940,6 +1224,15 @@ const company = Array.isArray(
         <EmptyState
           title="No applications yet"
           text="Apply for an internship and track its progress here."
+        />
+      )}
+
+      {timelineApplication && (
+        <ApplicationTimelineModal
+          application={timelineApplication}
+          onClose={() =>
+            setTimelineApplication(null)
+          }
         />
       )}
     </DashboardShell>
@@ -1083,7 +1376,215 @@ export function Saved() {
   )
 }
 
-export function Billing(){return <DashboardShell title="Payments and billing" navItems={studentNav}><div className="grid gap-5 lg:grid-cols-3"><div className="card lg:col-span-2"><h3 className="text-xl font-black">Payment history</h3><div className="mt-5 space-y-3">{payments.map(p=><div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border p-4" key={p.id}><div><b>{p.plan}</b><p className="text-sm text-slate-500">{p.id} · {p.date}</p></div><div className="text-right"><b>₹{p.amount}</b><p className="text-sm text-emerald-600">{p.status}</p></div></div>)}</div></div><div className="card"><h3 className="font-black">Career Pro</h3><p className="mt-2 text-sm text-slate-500">Active until 5 July 2026</p><button className="btn-primary mt-5 w-full">Upgrade plan</button></div></div></DashboardShell>}
+function formatBillingDate(value) {
+  if (!value) {
+    return 'Not available'
+  }
+
+  const date = new Date(value)
+
+  if (
+    Number.isNaN(date.getTime())
+  ) {
+    return String(value)
+  }
+
+  return new Intl.DateTimeFormat(
+    'en-IN',
+    {
+      dateStyle: 'medium',
+    }
+  ).format(date)
+}
+
+function getPaymentStatusClass(status) {
+  const classes = {
+    paid: 'text-emerald-600',
+    created: 'text-sky-600',
+    initiated: 'text-slate-500',
+    failed: 'text-rose-600',
+    cancelled: 'text-amber-600',
+  }
+
+  return (
+    classes[status] ||
+    'text-slate-500'
+  )
+}
+
+export function Billing() {
+  const [payments, setPayments] =
+    useState([])
+  const [loading, setLoading] =
+    useState(true)
+  const [error, setError] =
+    useState('')
+
+  useEffect(() => {
+    let active = true
+
+    async function loadPayments() {
+      try {
+        setLoading(true)
+        setError('')
+
+        const records =
+          await getMyPaymentOrders()
+
+        if (!active) {
+          return
+        }
+
+        setPayments(records)
+      } catch (loadError) {
+        console.error(
+          'Unable to load payment history:',
+          loadError
+        )
+
+        if (!active) {
+          return
+        }
+
+        setError(
+          loadError?.message ||
+            'Unable to load payment history.'
+        )
+      } finally {
+        if (active) {
+          setLoading(false)
+        }
+      }
+    }
+
+    loadPayments()
+
+    return () => {
+      active = false
+    }
+  }, [])
+
+  const paidPayments =
+    payments.filter(
+      (payment) =>
+        payment.status === 'paid'
+    )
+
+  const latestPaidPlan =
+    paidPayments[0] || null
+
+  return (
+    <DashboardShell
+      title="Payments and billing"
+      navItems={studentNav}
+    >
+      <div className="grid gap-5 lg:grid-cols-3">
+        <div className="card lg:col-span-2">
+          <h3 className="text-xl font-black">
+            Payment history
+          </h3>
+
+          {loading ? (
+            <div className="mt-5 space-y-3">
+              {Array.from({
+                length: 3,
+              }).map((_, index) => (
+                <div
+                  key={index}
+                  className="h-20 animate-pulse rounded-2xl bg-slate-100 dark:bg-slate-900"
+                />
+              ))}
+            </div>
+          ) : error ? (
+            <div className="mt-5">
+              <EmptyState
+                title="Unable to load payments"
+                text={error}
+              />
+            </div>
+          ) : payments.length > 0 ? (
+            <div className="mt-5 space-y-3">
+              {payments.map((payment) => (
+                <div
+                  className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border p-4"
+                  key={payment.id}
+                >
+                  <div>
+                    <b>{payment.plan_name}</b>
+
+                    <p className="text-sm text-slate-500">
+                      {payment.receipt} -{' '}
+                      {formatBillingDate(
+                        payment.paid_at ||
+                          payment.created_at
+                      )}
+                    </p>
+                  </div>
+
+                  <div className="text-right">
+                    <b>
+                      {formatPaymentAmount(
+                        payment.amount,
+                        payment.currency
+                      )}
+                    </b>
+
+                    <p
+                      className={`text-sm capitalize ${getPaymentStatusClass(
+                        payment.status
+                      )}`}
+                    >
+                      {payment.status}
+                    </p>
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <div className="mt-5">
+              <EmptyState
+                title="No payments yet"
+                text="Completed Razorpay payments will appear here."
+              />
+            </div>
+          )}
+        </div>
+
+        <div className="card">
+          <h3 className="font-black">
+            Current plan
+          </h3>
+
+          {latestPaidPlan ? (
+            <>
+              <p className="mt-2 text-lg font-black">
+                {latestPaidPlan.plan_name}
+              </p>
+
+              <p className="mt-2 text-sm text-slate-500">
+                Paid on{' '}
+                {formatBillingDate(
+                  latestPaidPlan.paid_at
+                )}
+              </p>
+            </>
+          ) : (
+            <p className="mt-2 text-sm text-slate-500">
+              No paid plan is active yet.
+            </p>
+          )}
+
+          <Link
+            to="/pricing"
+            className="btn-primary mt-5 w-full"
+          >
+            View plans
+          </Link>
+        </div>
+      </div>
+    </DashboardShell>
+  )
+}
 
 function normalizeEmployerRelation(value) {
   if (Array.isArray(value)) {
@@ -1572,8 +2073,6 @@ export function EmployerDashboard() {
   )
 }
 
-export function EmployerPost(){return <DashboardShell title="Post an internship" navItems={employerNav}><form className="card grid gap-4 md:grid-cols-2" onSubmit={e=>e.preventDefault()}>{['Role title','Department','Location','Stipend','Duration','Number of openings','Application deadline','Required skills'].map(x=><label key={x}><span className="mb-2 block text-sm font-bold">{x}</span><input className="input" placeholder={x}/></label>)}<label><span className="mb-2 block text-sm font-bold">Work mode</span><select className="input"><option>Remote</option><option>Hybrid</option><option>Onsite</option></select></label><label><span className="mb-2 block text-sm font-bold">Category</span><select className="input"><option>Web Development</option><option>Data Science</option><option>AI/ML</option></select></label>{['Description','Responsibilities','Eligibility','Perks','Assessment steps'].map(x=><label className="md:col-span-2" key={x}><span className="mb-2 block text-sm font-bold">{x}</span><textarea className="input min-h-28" placeholder={x}/></label>)}<label className="flex items-center gap-2"><input type="checkbox"/> Request featured visibility</label><button className="btn-primary md:col-span-2">Submit for approval</button></form></DashboardShell>}
-
 function normalizeAdminRelation(value) {
   if (Array.isArray(value)) {
     return value[0] || {}
@@ -1955,5 +2454,3 @@ export function AdminDashboard() {
     </DashboardShell>
   )
 }
-
-export const GenericDashboardPage=({role='admin',title='Management'})=><DashboardShell title={title} navItems={role==='student'?studentNav:role==='employer'?employerNav:adminNav}><div className="card"><h2 className="text-2xl font-black">{title}</h2><p className="mt-3 text-slate-500">This management view uses the same reusable dashboard shell and is ready to connect to Supabase tables, policies, and server-side actions.</p></div></DashboardShell>

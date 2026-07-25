@@ -8,6 +8,49 @@ function normalizeEmail(email) {
   return email.trim().toLowerCase()
 }
 
+function getSafeRelativePath(path) {
+  if (
+    typeof path !== 'string' ||
+    !path.startsWith('/') ||
+    path.startsWith('//')
+  ) {
+    return ''
+  }
+
+  return path
+}
+
+function getAuthRedirectUrl(
+  nextPath = '',
+  roleIntent = ''
+) {
+  const safePath =
+    getSafeRelativePath(nextPath)
+  const safeRoleIntent =
+    ['student', 'employer', 'admin'].includes(
+      roleIntent
+    )
+      ? roleIntent
+      : ''
+
+  const url = new URL(
+    `${appUrl}/auth/callback`
+  )
+
+  if (safePath) {
+    url.searchParams.set('next', safePath)
+  }
+
+  if (safeRoleIntent) {
+    url.searchParams.set(
+      'role_intent',
+      safeRoleIntent
+    )
+  }
+
+  return url.toString()
+}
+
 export async function registerStudent(values) {
   const { data, error } =
     await supabase.auth.signUp({
@@ -129,8 +172,130 @@ export async function loginWithGoogle() {
 
       options: {
         redirectTo:
-          `${appUrl}/auth/callback`,
+          getAuthRedirectUrl(),
       },
+    })
+
+  if (error) throw error
+
+  return data
+}
+
+export async function loginWithGoogleForStudent(
+  nextPath = ''
+) {
+  const { data, error } =
+    await supabase.auth.signInWithOAuth({
+      provider: 'google',
+
+      options: {
+        redirectTo:
+          getAuthRedirectUrl(
+            nextPath,
+            'student'
+          ),
+        queryParams: {
+          prompt: 'select_account',
+        },
+      },
+    })
+
+  if (error) throw error
+
+  return data
+}
+
+export async function sendStudentEmailOtp({
+  email,
+  mode = 'login',
+}) {
+  const normalizedEmail =
+    normalizeEmail(email)
+
+  const shouldCreateUser =
+    mode === 'signup'
+
+  const { data, error } =
+    await supabase.auth.signInWithOtp({
+      email: normalizedEmail,
+
+      options: {
+        emailRedirectTo:
+          getAuthRedirectUrl(
+            '',
+            'student'
+          ),
+        shouldCreateUser,
+        data: shouldCreateUser
+          ? {
+              role: 'student',
+            }
+          : undefined,
+      },
+    })
+
+  if (error) throw error
+
+  return data
+}
+
+export async function verifyStudentEmailOtp({
+  email,
+  token,
+}) {
+  const { data, error } =
+    await supabase.auth.verifyOtp({
+      email: normalizeEmail(email),
+      token,
+      type: 'email',
+    })
+
+  if (error) throw error
+
+  return data
+}
+
+export async function sendStudentPhoneOtp({
+  phone,
+  mode = 'login',
+  channel = 'sms',
+}) {
+  const shouldCreateUser =
+    mode === 'signup'
+
+  const options = {
+    shouldCreateUser,
+    data: shouldCreateUser
+      ? {
+          role: 'student',
+        }
+      : undefined,
+  }
+
+  if (channel === 'whatsapp') {
+    options.channel = 'whatsapp'
+  }
+
+  const { data, error } =
+    await supabase.auth.signInWithOtp({
+      phone,
+      options,
+    })
+
+  if (error) throw error
+
+  return data
+}
+
+export async function verifyStudentPhoneOtp({
+  phone,
+  token,
+}) {
+  const { data, error } =
+    await supabase.auth.verifyOtp({
+      phone,
+      token,
+      type: 'sms',
     })
 
   if (error) throw error

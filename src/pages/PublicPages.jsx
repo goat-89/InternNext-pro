@@ -1,5 +1,5 @@
 import { motion } from 'framer-motion'
-import { ArrowRight, Search, ShieldCheck, Sparkles, Users, Building2, BadgeCheck, Mail, MapPin, Phone, MessageCircle } from 'lucide-react'
+import { ArrowRight, Search, ShieldCheck, Sparkles, Users, Building2, BadgeCheck, Mail } from 'lucide-react'
 import { Link, useNavigate } from 'react-router-dom'
 import {
   useEffect,
@@ -10,12 +10,70 @@ import toast from 'react-hot-toast'
 import { Section, StatCard, Accordion } from '../components/UI'
 import InternshipCard from '../components/InternshipCard'
 import {
-  testimonials,
-  faqs,
-} from '../data/mockData'
-import {
   getPublicInternships,
 } from '../lib/internshipsApi'
+import {
+  createSupportTicket,
+} from '../lib/supportTicketsApi'
+import {
+  usePlatformSettings,
+} from '../context/PlatformSettingsContext'
+
+const testimonials = [
+  [
+    'Aarav Shah',
+    'Student',
+    'InternNext helped me move from applications to a PPO in four months.',
+  ],
+  [
+    'Diya Mehta',
+    'Student',
+    'The recommendation flow made my internship search much more focused.',
+  ],
+  [
+    'Rohan Kulkarni',
+    'Recruiter',
+    'The candidate pipeline helped our team shortlist strong applicants faster.',
+  ],
+  [
+    'Sara Khan',
+    'Student',
+    'I could save roles, track applications, and prepare for interviews in one place.',
+  ],
+  [
+    'Nikhil Rao',
+    'Founder',
+    'Employer analytics and verified listings make every hiring campaign easier to measure.',
+  ],
+]
+
+const faqs = [
+  [
+    'Are internships verified?',
+    'Listings are reviewed before approved opportunities appear in public internship browsing.',
+  ],
+  [
+    'Is applying free?',
+    'Students can browse, save, and apply for standard internships at no cost.',
+  ],
+  [
+    'How are payments handled?',
+    'Paid plans use Razorpay orders verified through Supabase Edge Functions and server-side payment checks.',
+  ],
+  [
+    'Can employers manage candidates?',
+    'Yes. Employers can review applicants, move candidates through the pipeline, and schedule interviews.',
+  ],
+  [
+    'How do support tickets work?',
+    'Contact and employer support forms create persistent tickets for the admin support queue.',
+  ],
+  [
+    'Can I delete my account?',
+    'Students and employers can request account deletion from settings after typing a confirmation phrase.',
+  ],
+]
+
 function prepareHomeInternship(record) {
   const companyName =
     record.companies?.name ||
@@ -481,7 +539,7 @@ export function Home() {
                 key={name}
               >
                 <p className="text-lg">
-                  “{text}”
+                  "{text}"
                 </p>
 
                 <footer className="mt-5">
@@ -542,8 +600,216 @@ export function Home() {
 }
 export function About(){return <Section eyebrow="About InternNext" title="We make early-career hiring more transparent"><div className="grid gap-8 lg:grid-cols-2"><div className="card"><h3 className="text-2xl font-black">Our mission</h3><p className="mt-4 text-slate-600 dark:text-slate-300">InternNext connects ambitious students with credible companies through transparent listings, skill-based discovery, and structured hiring workflows.</p></div><div className="card"><h3 className="text-2xl font-black">Our vision</h3><p className="mt-4 text-slate-600 dark:text-slate-300">A future where every student can access meaningful work experience and every growing company can discover emerging talent efficiently.</p></div></div></Section>}
 export function Services(){return <Section eyebrow="Services" title="Career and hiring solutions that create outcomes"><div className="grid gap-5 md:grid-cols-2 lg:grid-cols-3">{['Internship marketplace','ATS resume review','Mock interview support','Career mentorship','Featured employer listings','Campus hiring solutions'].map(x=><div className="card" key={x}><h3 className="text-xl font-black">{x}</h3><p className="mt-3 text-slate-500">Structured service delivery, clear tracking, and professional support designed for measurable progress.</p></div>)}</div></Section>}
-export function Blog(){return <Section eyebrow="Resources" title="Practical career guidance"><div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">{['How to build an ATS-friendly resume','A roadmap to your first data internship','How recruiters review internship applications','Java backend interview preparation','Portfolio projects that demonstrate impact','How to follow up after an interview'].map((x,i)=><article className="card" key={x}><span className="badge bg-brand-50 text-brand-700">Career guide</span><h3 className="mt-4 text-xl font-black">{x}</h3><p className="mt-3 text-slate-500">Actionable guidance written for students preparing for competitive internship opportunities.</p><button className="mt-5 font-bold text-brand-600">Read article →</button></article>)}</div></Section>}
-export function Help(){return <Section eyebrow="Help center" title="How can we help?"><div className="mb-8"><input className="input" placeholder="Search help articles"/></div><Accordion items={faqs}/></Section>}
-export function Contact(){const[loading,setLoading]=useState(false);const submit=e=>{e.preventDefault();setLoading(true);setTimeout(()=>{setLoading(false);e.currentTarget.reset();toast.success('Your inquiry has been submitted')},700)};return <Section eyebrow="Contact" title="Talk to our team" description="Choose the right inquiry type and our support team will respond with the next steps."><div className="grid gap-8 lg:grid-cols-3"><form onSubmit={submit} className="card space-y-4 lg:col-span-2"><div className="grid gap-4 sm:grid-cols-2"><input required className="input" placeholder="Full name"/><input required type="email" className="input" placeholder="Email address"/><input className="input" placeholder="Phone number"/><select className="input"><option>Student support</option><option>Employer inquiry</option><option>Payment support</option><option>Partnership</option></select></div><input required className="input" placeholder="Subject"/><textarea required className="input min-h-36" placeholder="Tell us how we can help"/><button disabled={loading} className="btn-primary">{loading?'Submitting...':'Submit inquiry'}</button></form><div className="space-y-4"><div className="card"><Mail/><h3 className="mt-3 font-bold">Email support</h3><p className="text-sm text-slate-500">support@internnext.in</p></div><div className="card"><Phone/><h3 className="mt-3 font-bold">Business support</h3><p className="text-sm text-slate-500">+91 98765 43210</p></div><div className="card"><MapPin/><h3 className="mt-3 font-bold">Office</h3><p className="text-sm text-slate-500">Pune, Maharashtra, India</p></div><button className="btn-primary w-full"><MessageCircle size={18}/>Chat on WhatsApp</button></div></div></Section>}
-export function Legal({type}){return <Section eyebrow="Legal" title={type}><div className="card prose max-w-none dark:prose-invert"><p>This policy describes how InternNext manages platform access, user responsibilities, data handling, service payments, and dispute resolution. Production deployment should use a legal review tailored to the operating entity and jurisdiction.</p><h3>Information and platform use</h3><p>Users must provide accurate information and use the platform only for legitimate internship and hiring activities.</p><h3>Privacy and security</h3><p>Personal data should be processed only for clearly disclosed purposes and protected using access controls, encryption, audit logs, and retention limits.</p></div></Section>}
+export function Contact(){
+  const {
+    supportEmail,
+  } = usePlatformSettings()
+  const [
+    loading,
+    setLoading,
+  ] = useState(false)
+  const [
+    form,
+    setForm,
+  ] = useState({
+    fullName: '',
+    email: '',
+    phone: '',
+    category: 'student_support',
+    subject: '',
+    message: '',
+  })
+
+  function change(event) {
+    const {
+      name,
+      value,
+    } = event.target
+
+    setForm((current) => ({
+      ...current,
+      [name]: value,
+    }))
+  }
+
+  async function submit(event) {
+    event.preventDefault()
+    setLoading(true)
+
+    try {
+      await createSupportTicket(form)
+      setForm({
+        fullName: '',
+        email: '',
+        phone: '',
+        category: 'student_support',
+        subject: '',
+        message: '',
+      })
+      toast.success(
+        'Your inquiry has been submitted.'
+      )
+    } catch (error) {
+      toast.error(
+        error?.message ||
+          'Unable to submit your inquiry.'
+      )
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  return (
+    <Section
+      eyebrow="Contact"
+      title="Talk to our team"
+      description="Choose the right inquiry type and our support team will respond with the next steps."
+    >
+      <div className="grid gap-8 lg:grid-cols-3">
+        <form
+          onSubmit={submit}
+          className="card space-y-4 lg:col-span-2"
+        >
+          <div className="grid gap-4 sm:grid-cols-2">
+            <label className="space-y-2">
+              <span className="text-sm font-bold">
+                Full name
+              </span>
+              <input
+                required
+                className="input"
+                name="fullName"
+                value={form.fullName}
+                onChange={change}
+                autoComplete="name"
+              />
+            </label>
+            <label className="space-y-2">
+              <span className="text-sm font-bold">
+                Email address
+              </span>
+              <input
+                required
+                type="email"
+                className="input"
+                name="email"
+                value={form.email}
+                onChange={change}
+                autoComplete="email"
+              />
+            </label>
+            <label className="space-y-2">
+              <span className="text-sm font-bold">
+                Phone number{' '}
+                <span className="font-normal text-slate-500">
+                  (optional)
+                </span>
+              </span>
+              <input
+                type="tel"
+                className="input"
+                name="phone"
+                value={form.phone}
+                onChange={change}
+                autoComplete="tel"
+              />
+            </label>
+            <label className="space-y-2">
+              <span className="text-sm font-bold">
+                Inquiry type
+              </span>
+              <select
+                className="input"
+                name="category"
+                value={form.category}
+                onChange={change}
+              >
+                <option value="student_support">
+                  Student support
+                </option>
+                <option value="employer_inquiry">
+                  Employer inquiry
+                </option>
+                <option value="payment_support">
+                  Payment support
+                </option>
+                <option value="partnership">
+                  Partnership
+                </option>
+                <option value="general">
+                  General inquiry
+                </option>
+              </select>
+            </label>
+          </div>
+          <label className="block space-y-2">
+            <span className="text-sm font-bold">
+              Subject
+            </span>
+            <input
+              required
+              className="input"
+              name="subject"
+              value={form.subject}
+              onChange={change}
+            />
+          </label>
+          <label className="block space-y-2">
+            <span className="text-sm font-bold">
+              How can we help?
+            </span>
+            <textarea
+              required
+              className="input min-h-36"
+              name="message"
+              value={form.message}
+              onChange={change}
+            />
+          </label>
+          <p className="text-sm leading-6 text-slate-500">
+            Submitting this form creates a
+            persistent support request for the
+            InternNext administration team.
+          </p>
+          <button
+            disabled={loading}
+            className="btn-primary"
+          >
+            {loading
+              ? 'Submitting...'
+              : 'Submit inquiry'}
+          </button>
+        </form>
+
+        <aside className="space-y-4">
+          {supportEmail && (
+            <div className="card">
+              <Mail aria-hidden="true" />
+              <h3 className="mt-3 font-bold">
+                Email support
+              </h3>
+              <a
+                className="mt-1 block break-all text-sm text-brand-600 hover:underline"
+                href={`mailto:${supportEmail}`}
+              >
+                {supportEmail}
+              </a>
+            </div>
+          )}
+          <div className="border-y py-6 text-sm leading-6 text-slate-600 dark:border-slate-800 dark:text-slate-300">
+            <h3 className="font-bold text-slate-950 dark:text-white">
+              Before sharing information
+            </h3>
+            <p className="mt-2">
+              Never send passwords, OTPs, card
+              details, private keys, or
+              unnecessary identity documents
+              in a support request.
+            </p>
+          </div>
+        </aside>
+      </div>
+    </Section>
+  )
+}
 export function NotFound(){return <div className="container-app grid min-h-[70vh] place-items-center text-center"><div><p className="text-8xl font-black text-brand-600">404</p><h1 className="mt-4 text-3xl font-black">This page took a career break.</h1><p className="mt-3 text-slate-500">Return home or continue searching for internships.</p><div className="mt-6 flex justify-center gap-3"><Link className="btn-primary" to="/">Back home</Link><Link className="btn-secondary" to="/internships">Search internships</Link></div></div></div>}

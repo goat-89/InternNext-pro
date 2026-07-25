@@ -7,7 +7,40 @@ import {
 import { LoaderCircle } from 'lucide-react'
 
 import { useAuth } from '../../context/AuthContext'
+import { logoutCurrentSession } from '../../lib/authApi'
 import { getPostAuthRoute } from '../../lib/authRoutes'
+
+function getSafeNextPath(value) {
+  if (
+    typeof value === 'string' &&
+    value.startsWith('/') &&
+    !value.startsWith('//')
+  ) {
+    return value
+  }
+
+  return ''
+}
+
+function getSafeRoleIntent(value) {
+  return ['student', 'employer', 'admin'].includes(
+    value
+  )
+    ? value
+    : ''
+}
+
+function getRoleMismatchMessage(roleIntent) {
+  if (roleIntent === 'student') {
+    return 'Employer accounts cannot use Student login. Please use Employer login.'
+  }
+
+  if (roleIntent === 'employer') {
+    return 'Student accounts cannot use Employer login. Please use Student login.'
+  }
+
+  return 'This account cannot use this sign-in area. Choose the correct Student or Employer access.'
+}
 
 export default function AuthCallback() {
   const navigate = useNavigate()
@@ -21,6 +54,13 @@ export default function AuthCallback() {
   } = useAuth()
 
   const [errorMessage, setErrorMessage] = useState('')
+
+  const nextPath = getSafeNextPath(
+    searchParams.get('next') || ''
+  )
+  const roleIntent = getSafeRoleIntent(
+    searchParams.get('role_intent') || ''
+  )
 
   useEffect(() => {
     const callbackError =
@@ -48,9 +88,36 @@ export default function AuthCallback() {
     }
 
     if (user && profile) {
-      navigate(getPostAuthRoute(profile), {
-        replace: true,
-      })
+      if (
+        roleIntent &&
+        profile.role !== roleIntent
+      ) {
+        void logoutCurrentSession().catch(
+          (logoutError) => {
+            console.error(
+              'Role mismatch sign-out failed:',
+              logoutError
+            )
+          }
+        )
+        setErrorMessage(
+          getRoleMismatchMessage(roleIntent)
+        )
+        return
+      }
+
+      const fallbackRoute =
+        getPostAuthRoute(profile)
+
+      navigate(
+        profile.role === 'student' &&
+          nextPath
+          ? nextPath
+          : fallbackRoute,
+        {
+          replace: true,
+        }
+      )
       return
     }
 
@@ -70,6 +137,8 @@ export default function AuthCallback() {
     authError,
     errorMessage,
     navigate,
+    nextPath,
+    roleIntent,
   ])
 
   if (errorMessage) {
@@ -114,7 +183,7 @@ export default function AuthCallback() {
         </h1>
 
         <p className="mt-2 text-sm text-slate-500">
-          Verifying your account and loading your InternNext profile…
+          Verifying your account and loading your InternNext profile...
         </p>
       </section>
     </main>

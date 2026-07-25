@@ -44,6 +44,18 @@ async function loadProfileWithRetry(userId) {
   throw finalError
 }
 
+function getRoleMismatchMessage(expectedRole) {
+  if (expectedRole === 'student') {
+    return 'Employer accounts cannot use Student login. Please use Employer login.'
+  }
+
+  if (expectedRole === 'employer') {
+    return 'Student accounts cannot use Employer login. Please use Student login.'
+  }
+
+  return 'This account cannot use this sign-in area. Choose the correct Student or Employer access.'
+}
+
 export function AuthProvider({ children }) {
   const [session, setSession] = useState(null)
   const [user, setUser] = useState(null)
@@ -173,9 +185,10 @@ export function AuthProvider({ children }) {
         nextProfile.role !== expectedRole
       ) {
         await logoutCurrentSession()
+        await hydrateSession(null)
 
         throw new Error(
-          `This account is registered as ${nextProfile.role}, not ${expectedRole}.`
+          getRoleMismatchMessage(expectedRole)
         )
       }
 

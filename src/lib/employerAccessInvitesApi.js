@@ -291,6 +291,69 @@ alreadyUsed:
 };
 }
 
+export async function acceptEmployerAccessInvite(
+token
+) {
+const normalizedToken =
+normalizeText(token);
+
+if (!normalizedToken) {
+throw new Error(
+'Employer access invite token is required.'
+);
+}
+
+const {
+data,
+error,
+} = await supabase.rpc(
+'accept_employer_access_invite',
+{
+p_token:
+normalizedToken,
+}
+);
+
+if (error) {
+throw new Error(
+getErrorMessage(
+error,
+'Unable to accept employer access invite.'
+)
+);
+}
+
+return {
+valid:
+Boolean(
+data?.valid
+),
+
+
+inviteId:
+  data?.invite_id ??
+  null,
+
+invitedEmail:
+  data?.invited_email ??
+  '',
+
+companyName:
+  data?.company_name ??
+  '',
+
+usedAt:
+  data?.used_at ??
+  null,
+
+status:
+  data?.status ??
+  '',
+
+
+};
+}
+
 export async function listEmployerAccessInvites({
 status = 'all',
 limit = 100,

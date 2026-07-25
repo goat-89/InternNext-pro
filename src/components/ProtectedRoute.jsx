@@ -113,6 +113,17 @@ export default function ProtectedRoute({
   }
 
   if (
+    profile.account_status === 'deleted'
+  ) {
+    return (
+      <Navigate
+        to="/account-deleted"
+        replace
+      />
+    )
+  }
+
+  if (
     allowedRoles?.length &&
     !allowedRoles.includes(profile.role)
   ) {

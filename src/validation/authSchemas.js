@@ -114,6 +114,34 @@ export const loginSchema = z.object({
     .min(1, 'Enter your password.'),
 })
 
+export const studentEmailOtpSchema = z.object({
+  email: z
+    .string()
+    .trim()
+    .email('Enter a valid email address.'),
+})
+
+export const studentPhoneOtpSchema = z.object({
+  countryCode: z
+    .string()
+    .trim()
+    .regex(/^\+\d{1,4}$/, 'Select a valid country code.'),
+
+  phone: z
+    .string()
+    .trim()
+    .min(6, 'Enter a valid mobile number.')
+    .max(15, 'Enter a valid mobile number.')
+    .regex(/^[0-9\s()-]+$/, 'Use digits only.'),
+})
+
+export const otpVerificationSchema = z.object({
+  token: z
+    .string()
+    .trim()
+    .regex(/^\d{6}$/, 'Enter the six-digit code.'),
+})
+
 export const forgotPasswordSchema = z.object({
   email: z
     .string()
